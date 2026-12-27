@@ -1,0 +1,10 @@
+{
+  "network": "testnet",
+  "wasmHash": "aa32757495c4307e43733a320adf730b3b8f1dcb9ceafff542b423ec7a51db23",
+  "contractId": "CALRXNV6PWTY6AQ4KTRVTW7AT523FX6HNRTZF2AYJDXYIFG6LG474ET4",
+  "token": {
+    "code": "tNGN",
+    "contractId": "CCSFGGUBBBFQDGMHIDJOU7Z7MSQ46BMENUKDJB2X225NWPWNY2JJB4I7",
+    "value": "none, test naira"
+  }
+}
