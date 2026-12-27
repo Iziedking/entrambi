@@ -1,0 +1,29 @@
+{
+  "name": "entrambi",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "license": "MIT",
+  "packageManager": "pnpm@12.30.1",
+  "engines": {
+    "node": ">=24.0.0"
+  },
+  "scripts": {
+    "demo": "node scripts/demo.ts",
+    "demo:offline": "node scripts/replay.ts",
+    "test": "node --test \"packages/*/test/*.test.ts\" \"apps/*/test/*.test.ts\"",
+    "typecheck": "tsc --noEmit && tsc --noEmit -p apps/web",
+    "build": "vite build apps/web",
+    "web": "vite build apps/web && node apps/web/server/main.ts"
+  },
+  "dependencies": {
+    "@entrambi/core": "workspace:*",
+    "@entrambi/testnet": "workspace:*",
+    "@stellar/stellar-sdk": "17.5.0"
+  },
+  "devDependencies": {
+    "@types/node": "24.19.5",
+    "typescript": "7.1.2",
+    "vite": "8.4.5"
+  }
+}
