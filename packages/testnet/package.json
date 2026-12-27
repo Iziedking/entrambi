@@ -1,0 +1,12 @@
+{
+  "name": "@entrambi/testnet",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "license": "MIT",
+  "exports": "./src/index.ts",
+  "dependencies": {
+    "@entrambi/core": "workspace:*",
+    "@stellar/stellar-sdk": "17.5.0"
+  }
+}

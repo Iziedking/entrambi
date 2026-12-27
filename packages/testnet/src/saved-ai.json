@@ -1,0 +1,23 @@
+{
+  "note": "Real answers from the model, saved so the demo needs no key. Only the delivery date is moved, so that the demo works on any day.",
+  "model": "openai.gpt-oss-120b-1:0",
+  "recordedAt": "2026-12-24T00:18:25Z",
+  "deliverBy": "2026-12-30",
+  "lines": [
+    {
+      "who": "farmer",
+      "say": "I have ten bags of maize, fifty thousand naira for one bag. I will deliver on {date}.",
+      "reply": "{\"item\":\"maize\",\"quantity\":10,\"unit\":\"bag\",\"unit_price\":50000,\"deliver_by\":\"2026-12-30\",\"ask\":[]}"
+    },
+    {
+      "who": "trader-first",
+      "say": "I am buying ten bags of maize at forty-five thousand naira per bag, delivery on {date}.",
+      "reply": "{\"item\":\"maize\",\"quantity\":10,\"unit\":\"bag\",\"unit_price\":45000,\"deliver_by\":\"2026-12-30\",\"ask\":[]}"
+    },
+    {
+      "who": "trader-again",
+      "say": "Ten bags of maize, fifty thousand naira each, to be delivered on {date}.",
+      "reply": "{\"item\":\"maize\",\"quantity\":10,\"unit\":\"bag\",\"unit_price\":50000,\"deliver_by\":\"2026-12-30\",\"ask\":[]}"
+    }
+  ]
+}
