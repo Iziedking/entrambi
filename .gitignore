@@ -12,3 +12,6 @@ test_snapshots/
 
 # Logs
 *.log
+
+# Throwaway testnet keys made by the web server
+data/
