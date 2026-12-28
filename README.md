@@ -2,32 +2,37 @@
 
 # Entrambi
 
-**Know the buyer's money is real before you load the truck.**
+**Don't trust the alert. Check the money.**
 
-A payment alert can be faked. A lock on Stellar cannot. Entrambi locks a trader's payment in a smart contract before the harvest leaves the farm, and lets the farmer check it by dialling or calling, with no app, no internet and no wallet.
+A payment alert can be faked. With Entrambi, the buyer's money locks in a smart contract on Stellar, and the seller checks the lock before sending anything. It works for two people with a link, for a business through an API, and for a seller with a basic phone.
 
-**[Open the live app](https://entrambi.kingizie.tech)** · [Quick start](#quick-start) · [How it works](#how-it-works) · [Stellar integration](#stellar-integration)
+**[See a fake payment fail](https://entrambi.kingizie.tech/shop)** · [Quick start](#quick-start) · [Plug it into your system](#plug-it-into-your-system) · [How it works](#how-it-works) · [Stellar integration](#stellar-integration)
 
-![The farmer's phone says the money is locked, while Stellar refuses four attempts by our own server to take it](docs/app.png)
+![An order in the demo shop: three fake alerts say it was paid, and the check on Stellar says no money is locked](docs/shop.png)
 
 ## The problem
 
-A buyer shows a payment alert, loads the goods and drives away. The alert was fake.
+A buyer shows a payment alert, takes the goods and leaves. The alert was fake.
 
 - **Lagos, 2025:** in a survey of 330 market traders, 52% had received a fake alert and 27% had lost money to a fraudulent digital payment. ([Punch](https://punchng.com/how-fake-alerts-network-glitches-undermine-digital-trust-in-lagos-markets/))
-- **Nasarawa, 2022:** a livestock seller described losing ₦1.5 million in cows and goats to a fake alert. They found out at the bank. ([Daily Trust](https://dailytrust.com/how-fraudsters-use-fake-alert-to-buy-n1-5m-cows-goats-from-us/))
+- **Nasarawa, reported in 2022:** a livestock seller described losing ₦1.5 million in cows and goats to a fake alert. They found out at the bank. ([Daily Trust](https://dailytrust.com/how-fraudsters-use-fake-alert-to-buy-n1-5m-cows-goats-from-us/))
 
-The usual advice is to check a banking app. That does not help a farmer with a basic phone, which is what half of 296 Nigerian maize farmers used in one survey. ([60 Decibels](https://60decibels.com/insights/babban-gona/))
+An alert is only a message, and anyone can send a message.
 
 ## The solution
 
-The farmer stops relying on the buyer's screen and asks Stellar instead.
+Entrambi replaces the message with a question that the seller can ask at any time: is the money there?
 
-| | |
-|---|---|
-| **Farmer** | Dials or calls, and hears "The money is locked. You can load." |
-| **Trader** | Pays from a web app, inspects the goods, then releases the money. If nothing is delivered, the money comes back. |
-| **Entrambi** | Cannot take, redirect or refund locked money early. The contract has no admin and no upgrade function. |
+| Status | What it means | Send the goods | Hand them over |
+|---|---|---|---|
+| `waiting` | Nobody has locked any money | No | No |
+| `locked` | The full price is in the contract | Yes | No |
+| `paid` | The buyer looked at the goods and released the money | Yes | Yes |
+| `returned` | The deadline passed and the money went back to the buyer | No | No |
+
+The buyer looks at the goods, releases the money, then takes them. The seller or courier waits for `paid`.
+
+Nobody can take locked money early, and that includes Entrambi. The contract has no admin and no upgrade function.
 
 ## Quick start
 
@@ -38,73 +43,93 @@ git clone https://github.com/Iziedking/entrambi.git
 cd entrambi
 npm install -g pnpm@12.30.1
 pnpm install
-```
-
-### Run the app
-
-```sh
 pnpm web
 ```
 
-Open http://localhost:8080/app when the terminal says `Ready`. The first start takes about a minute while it creates test accounts. The farmer's phone and the trader's app sit side by side, and the next step is always marked.
+Wait for `Ready`. The first start takes about a minute while it creates test accounts on Stellar testnet. Then open:
 
-### Watch a full sale in the terminal
+| Page | What to do there |
+|---|---|
+| http://localhost:8080/shop | Send a shop a fake alert, pay for real, then run an attack from our own server |
+| http://localhost:8080/new | Create a payment link, and open it in a private window as the buyer |
+| http://localhost:8080/app | Sell maize from a phone with no internet |
+
+To watch a full sale in the terminal instead, run `pnpm demo`. In about three minutes it deploys a fresh contract, plays two deals and four theft attempts, and prints a link to every transaction. `pnpm demo:offline` replays a saved run without a network connection.
+
+## Plug it into your system
+
+Two requests are enough. At checkout, ask for the payment:
 
 ```sh
-pnpm demo
+curl https://entrambi.kingizie.tech/v1/payments \
+  -H "content-type: application/json" \
+  -d '{"amount": 45000, "for": "Running shoes, size 42"}'
 ```
 
-In about three minutes this deploys a fresh contract to Stellar testnet and plays two deals, with a link to every transaction:
+Send the buyer to the `pay_url` in the answer. Before you send the goods, ask if the money is there:
 
-1. The farmer checks before any money is locked and hears "No money yet. Do not load."
-2. The trader gives a different price. Nothing can lock.
-3. The prices match and ₦500,000 locks. The farmer hears "You can load."
-4. Our own server tries four ways to take the money. Stellar refuses all four.
-5. The trader releases the money and the farmer's phone rings: "Paid. You can unload."
-6. A second deal is never delivered, and the money returns to the trader.
+```sh
+curl https://entrambi.kingizie.tech/v1/payments/<id>
+```
 
-`pnpm demo:offline` replays a saved run without a network connection.
+```json
+{
+  "status": "locked",
+  "safe_to_send": true,
+  "safe_to_hand_over": false,
+  "message": "The money is locked. You can send the goods. Do not hand them over until this says paid."
+}
+```
+
+| Field in the request | Meaning |
+|---|---|
+| `amount` | Whole naira, from 1 to 10,000,000 |
+| `for` | What is being sold, in 80 characters or fewer. Anyone with the link can read it |
+| `deliver_by` | Optional date, up to 27 days ahead. The default is 7 days. Money that was not released can go back to the buyer 48 hours after this day ends |
+
+Check only payment IDs that your own system created. A payment that a buyer sends you may be real and still not be yours.
+
+The full answer also has the contract, the deal number, the buyer's wallet and a link to each transaction, so you can check Stellar without us. The API works from any website and needs no key on testnet. If Stellar cannot be reached, the status is `unknown` and both answers are `false`. A request does not name a payout account yet: on testnet, every payment goes to one practice account.
 
 ## How it works
 
 ```mermaid
 sequenceDiagram
-    participant F as Farmer's phone
+    participant S as Seller
     participant E as Entrambi
-    participant S as Stellar contract
-    participant T as Trader's app
-    F->>E: Ten bags of maize, 50,000 naira each
-    E->>S: Record the deal
-    T->>E: Enter the same deal
-    Note over E: Both versions must match
-    T->>S: Lock the full amount
-    F->>E: Is the money there?
-    E->>S: Read the deal
-    E-->>F: The money is locked. You can load.
-    T->>S: Goods checked. Release.
-    S-->>E: Released event
-    E-->>F: Phone rings: Paid. You can unload.
+    participant C as Stellar contract
+    participant B as Buyer's device
+    S->>E: 45,000 naira for running shoes
+    E->>C: Record the request
+    E-->>S: Payment link
+    S->>B: Share the link
+    B->>C: Lock the full amount
+    S->>E: Is the money there?
+    E->>C: Read the deal
+    E-->>S: Locked. Safe to send.
+    B->>C: Goods checked. Release.
+    E-->>S: Paid. Safe to hand over.
 ```
 
-**Both sides state the deal.** The trader enters it without seeing the farmer's version. Code compares the produce, quantity, unit, price and delivery day, so a misheard or changed price stops the deal before any money moves.
+**Every status comes from the contract.** Entrambi reads the deal from Stellar when someone asks. It does not answer from its own database.
 
-**Every status comes from the contract.** The answer is read from Stellar at that moment, not from our database. If Stellar cannot be reached, the farmer hears "I cannot check right now. Do not load."
+**The buyer's key stays on the buyer's device.** The browser makes the key, rebuilds each approval from what the page shows, and refuses to sign anything different. Our server receives a signed approval for one exact step. Before the lock, the buyer trusts Entrambi to name the right payout account. After the lock, nobody can change it.
 
-**AI only listens.** `gpt-oss-120b` on Amazon Bedrock turns one spoken sentence into five deal terms. Code checks each term against the words that were said and asks again when something is unclear. The AI never decides a match, a status or a payment. The dial menu does the same job without AI.
+**A basic phone gets the same protection.** In the farmer example, the seller describes the deal by voice or through a dial menu, and hears "The money is locked. You can load." The trader enters the deal separately, and code compares both versions before any money moves. `gpt-oss-120b` on Amazon Bedrock turns the farmer's sentence into deal terms. It never decides a match, a status or a payment.
 
 ## Stellar integration
 
 | Feature | What it does here | See it |
 |---|---|---|
 | Soroban contract | Holds the money and enforces the rules | [Money locked](https://stellar.expert/explorer/testnet/tx/aa760b839c25f78138242a2a1837598720b697f3525e3e5c5e1abde922ca2285), [our server refused](https://stellar.expert/explorer/testnet/tx/6d614c98d9edb23ee1e52799206df855d4c7bac7080a113b86c9127263b9d979) |
-| Named buyer | Only the matched trader's wallet can lock a deal | [Stranger refused](https://stellar.expert/explorer/testnet/tx/6adae5fde7eab9dc1631a3591737177a180a06b19c8c537af9ae9735248142df) |
-| Muxed addresses | One payout account serves many farmers, so no farmer needs a wallet | [Release to a farmer's number](https://stellar.expert/explorer/testnet/tx/94a389c827441aae1561fe62d9c8eec767b36addc77fdc131a47ab97fbcf7f41) |
+| Named buyer | Only the named wallet can lock a deal | [Stranger refused](https://stellar.expert/explorer/testnet/tx/6adae5fde7eab9dc1631a3591737177a180a06b19c8c537af9ae9735248142df) |
+| Muxed addresses | One payout account serves many sellers, so no seller needs a wallet | [Release to a seller's number](https://stellar.expert/explorer/testnet/tx/94a389c827441aae1561fe62d9c8eec767b36addc77fdc131a47ab97fbcf7f41) |
 | Contract events | A release on Stellar makes the farmer's phone ring | Step 5 of `pnpm demo` |
 | Immutable issuer | The test naira can never be frozen or clawed back | [Issuer setting](https://stellar.expert/explorer/testnet/tx/99163729dc114ae415d7af6318bd2481935738c6ce7aacf1384fd37f8ef22ec7) |
-| Passkey smart account | The trader approves with a fingerprint or face, through [Smart Account Kit](https://github.com/stellar/smart-account-kit) | First screen of the trader's app |
-| Sponsored fees | The trader never needs XLM | Every lock and release |
+| Sponsored fees | Entrambi pays the network fee for every lock and release | Every sale |
+| Passkey smart account | In the farmer example, the trader can approve with a fingerprint or face, through [Smart Account Kit](https://github.com/stellar/smart-account-kit) | `/app` |
 
-These transactions belong to contract [`CD6DZ3KY…OSWX2CAM`](https://stellar.expert/explorer/testnet/contract/CD6DZ3KY45BYJZA75DDLOTSGYDIWOJOFEQV334IEJKFDLVOROSWX2CAM). The code hash that every demo uses is in [`deployments/testnet.json`](deployments/testnet.json).
+These transactions belong to contract [`CD6DZ3KY…OSWX2CAM`](https://stellar.expert/explorer/testnet/contract/CD6DZ3KY45BYJZA75DDLOTSGYDIWOJOFEQV334IEJKFDLVOROSWX2CAM), from a run of `pnpm demo`. The code hash that every sale uses is in [`deployments/testnet.json`](deployments/testnet.json).
 
 ## Tests
 
@@ -114,26 +139,26 @@ pnpm typecheck
 cd contracts/entrambi && cargo test   # Rust 1.91 or newer
 ```
 
-The suites cover theft by our own server, a stranger with the right deal values, double release, early refund, misheard numbers, dropped calls and an unreachable network.
+The suites cover theft by our own server, an approval that was changed on the way, a stranger with the right deal values, double release, early refund, dropped calls and an unreachable network.
 
 ## Project structure
 
 | Path | Contents |
 |---|---|
 | `contracts/entrambi` | Soroban contract, in Rust |
-| `packages/core` | Call and dial flows, deal matching, status answers, Stellar client |
+| `packages/core` | Deal terms, approvals, status answers, call and dial flows, Stellar client |
 | `packages/testnet` | Test accounts, test naira and attack scenarios |
-| `apps/web` | Web app and its server |
+| `apps/web` | Payment API, demo shop, payment links and the farmer example |
 | `scripts` | Command-line demo |
 | `deployments` | Testnet contract and code hash |
 
 ## Configuration
 
-Everything above runs with no configuration, using example sentences with saved AI answers. To process any sentence live, set `AI=bedrock` and sign in to an AWS account with access to the model. [`.env.example`](.env.example) lists every option, including a phone line through Twilio.
+Everything above runs with no configuration. In the farmer example, the sentences use saved AI answers. To process any sentence live, set `AI=bedrock` and sign in to an AWS account with access to the model. [`.env.example`](.env.example) lists every option, including a phone line through Twilio.
 
 ## Status
 
-Entrambi is a testnet release. The naira is a test token, the bank payout is simulated, and the farmer's phone and dial code run on screen. Passkeys have been tested with a simulated authenticator. The contract and Smart Account Kit have not been audited. Going live needs a licensed payment partner, a phone line or dial code from an operator, and an audit.
+Entrambi is a testnet release. The naira is a test token, the bank payout is simulated, and the farmer's phone runs on screen. Entrambi protects payments made through it, and cannot check an ordinary bank transfer. Passkeys have been tested with a simulated authenticator. The contract and Smart Account Kit have not been audited. Going live needs a licensed payment partner to hold naira and confirm each seller's payout account, API keys for businesses, a phone line, and an audit.
 
 ## License
 
