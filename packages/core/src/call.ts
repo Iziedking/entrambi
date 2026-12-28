@@ -20,6 +20,8 @@ export interface Reply {
   keys?: number;
   /** The last answer was not understood, so a phone line can listen in another way. */
   again?: true;
+  /** The part of the deal that this question is about. */
+  about?: Field;
 }
 type Next = Omit<Reply, "step">;
 
@@ -43,6 +45,8 @@ interface Session {
   draft: Partial<Terms>;
   missing: Field[];
   odd: number[];
+  /** An amount that may be the price for one, so that a yes is enough. */
+  price?: number;
   account?: string;
   /** Few turns are left, so the read-back and the account share one. */
   short?: boolean;
@@ -151,7 +155,7 @@ export class CallLine {
     const again = (next: Next): Next => ({ ...next, say: `This is Entrambi again. We carry on from where the line dropped. ${next.say}` });
     const take = () => {
       this.#sessions.delete(id);
-      Object.assign(s, { stage: old.stage, draft: { ...old.draft }, missing: old.missing, odd: old.odd, account: old.account, heard: old.heard, job: old.job });
+      Object.assign(s, { stage: old.stage, draft: { ...old.draft }, missing: old.missing, odd: old.odd, price: old.price, account: old.account, heard: old.heard, job: old.job });
     };
     switch (old.stage) {
       case "thinking": case "recording":
@@ -258,12 +262,12 @@ export class CallLine {
     if (!done) { s.stage = "thinking"; return { say: "One moment.", expect: "wait" }; }
     s.stage = "deal";
     if (!done.ok || !done.value) { // the AI is no help, so ask for each part
-      Object.assign(s, { draft: {}, missing: [...FIELDS], odd: [], misses: 0 });
+      Object.assign(s, { draft: {}, missing: [...FIELDS], odd: [], price: undefined, misses: 0 });
       const next = this.#askNext(s);
       return next.expect === "end" ? next : { ...next, say: `I could not work that out. ${next.say}`, again: true };
     }
-    const { deal, ask, odd } = accept(s.heard!, done.value as Record<string, unknown>, lagosDay(this.#clock()));
-    Object.assign(s, { draft: deal, missing: ask, odd, misses: 0 });
+    const { deal, ask, odd, price } = accept(s.heard!, done.value as Record<string, unknown>, lagosDay(this.#clock()));
+    Object.assign(s, { draft: deal, missing: ask, odd, price, misses: 0 });
     return this.#askNext(s);
   }
 
@@ -287,13 +291,17 @@ export class CallLine {
     }
     s.stage = "ask";
     const keys = field === "item" || field === "unit" ? 1 : field === "deliverBy" ? 4 : undefined;
-    return { say: question(field, s), expect: "either", ...(keys ? { keys } : {}) };
+    return { say: question(field, s), expect: "either", about: field, ...(keys ? { keys } : {}) };
   }
 
   #answer(s: Session, speech: string | undefined, keys: string | undefined): Next {
     const field = toAsk(s)!, today = lagosDay(this.#clock());
     let ok = false;
-    if (field === "quantity" || field === "unitPrice") {
+    if (field === "unitPrice" && s.price) { // a new number comes first, because "one bag" is not a yes
+      const n = keys ? null : oneNumber(speech ?? "", field), yes = keys || spokenYesNo(speech ?? "");
+      if (n || yes === "1") { s.draft.unitPrice = n ?? s.price; ok = true; }
+      else if (yes === "2") { delete s.price; s.odd = []; return this.#askNext(s); }
+    } else if (field === "quantity" || field === "unitPrice") {
       const typed = keys && Number.isSafeInteger(Number(keys)) && Number(keys) > 0 ? Number(keys) : null;
       const n = keys ? typed : oneNumber(speech ?? "", field);
       if (n) { s.draft[field] = n; ok = true; }
@@ -309,7 +317,7 @@ export class CallLine {
     }
     if (ok) { s.misses = 0; s.missing = s.missing.filter((f) => s.draft[f] === undefined); return this.#askNext(s); }
     const again = this.#askNext(s);
-    return again.expect === "end" ? again : this.#miss(s, `I did not get that. ${again.say}`, again.expect, again.keys);
+    return again.expect === "end" ? again : { ...this.#miss(s, `I did not get that. ${again.say}`, again.expect, again.keys), about: field };
   }
 
   // --- the farmer: record the deal
@@ -425,6 +433,7 @@ function question(field: Field, s: Session): string {
     case "quantity": return `How many ${unit ? many(2, unit) : "in all"}? Say it, or type it and press hash.`;
     case "unit": return `How is ${s.draft.item ?? "it"} sold? ${menu(UNITS)}. Or say it.`;
     case "unitPrice": {
+      if (s.price) return `I heard ${money(s.price)}. Is that the price for one ${unit ?? "of them"}? Press 1 or say yes. Press 2 or say no. Or say the right price.`;
       const odd = s.odd.length > 0 ? `I also heard ${s.odd.map(money).join(" and ")}, and it does not fit. ` : "";
       return `${odd}What is the price for one ${unit ?? "of them"}, in naira? Say it, or type it and press hash.`;
     }

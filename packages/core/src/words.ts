@@ -151,7 +151,8 @@ const saidWords = (text: string, phrase: string) => ` ${words(text).map(normal).
 /** What the AI calls each field. */
 const RAW: Record<Field, string> = { item: "item", quantity: "quantity", unit: "unit", unitPrice: "unit_price", deliverBy: "deliver_by" };
 
-export interface Checked { deal: Partial<Terms>; ask: Field[]; odd: number[] }
+/** `price` is an amount that was said, but not clearly for one unit. */
+export interface Checked { deal: Partial<Terms>; ask: Field[]; odd: number[]; price?: number }
 
 /** Returns the accepted values, the fields to ask about, and numbers that fit nothing. */
 export function accept(text: string, ai: Record<string, unknown> | null, today: string): Checked {
@@ -178,7 +179,8 @@ export function accept(text: string, ai: Record<string, unknown> | null, today: 
   const fits = [quantity, unitPrice, (quantity ?? NaN) * (unitPrice ?? NaN)];
   const odd = [...new Set(said.loose)].filter((v) => !fits.includes(v));
   if (unitPrice && (odd.length > 0 || said.unread || (said.total && said.total !== fits[2]))) { delete deal.unitPrice; ask.add("unitPrice"); }
-  return { deal, ask: FIELDS.filter((f) => ask.has(f)), odd };
+  const maybe = !said.unitPrice && !said.total && !said.unread && odd.length === 1 && odd[0]! >= 1000 ? { price: odd[0]! } : {};
+  return { deal, ask: FIELDS.filter((f) => ask.has(f)), odd, ...maybe };
 }
 
 /** The one number in a short answer such as "fifty thousand naira", or null. */
@@ -211,8 +213,12 @@ const SOUNDS: [RegExp, string][] = [
   [/\b(?:maze|mays|maiz|maise)\b/gi, "maize"],
   [/\b(?:nyra|nira|naera|nairah|nayra|neira)\b/gi, "naira"],
   [/\b(?:backs|begs|bugs)(?= of\b)/gi, "bags"],
+  [/(?<=\bbags? of )(?:meals?|males?|mails?|mace|maids)\b/gi, "maize"],
+  [/^(?:meals?|males?|mails?|mace|maids)(?=[.!]?$)/i, "maize"],
 ];
-export const tidy = (speech: string) => SOUNDS.reduce((s, [sound, word]) => s.replace(sound, word), speech);
+/** "Ten box of maize, 50,000 naira for one bag" is one unit, heard in two ways. */
+const oneBag = (speech: string) => (/\b(?:one|a|per|each|every) bag\b/i.test(speech) ? speech.replace(/\b(?:box|boxes|books|back)(?= of\b)/gi, "bags") : speech);
+export const tidy = (speech: string) => SOUNDS.reduce((s, [sound, word]) => s.replace(sound, word), oneBag(speech));
 
 /** A deal filled in on a form, or null if any part of it is not usable. */
 export function checkTerms(given: Record<string, unknown>, today: string): Terms | null {

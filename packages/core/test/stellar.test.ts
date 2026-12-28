@@ -40,3 +40,25 @@ test("when the answer to a sent transaction is lost, the error carries its hash"
   server.sendTransaction = async () => ({ status: "ERROR" });
   await assert.rejects(net.submit("a", make), (e) => !(e instanceof NoAnswer)); // Stellar said no, so nothing is in doubt
 });
+
+test("a request that is never answered is asked again", { timeout: 8000 }, async (t) => {
+  let asked = 0;
+  const alive = setInterval(() => {}, 1000);
+  t.after(() => clearInterval(alive));
+  t.mock.method(globalThis, "fetch", (_: string, o: RequestInit) => ++asked === 1
+    ? new Promise((_, no) => o.signal?.addEventListener("abort", () => no(o.signal!.reason)))
+    : Promise.resolve(new Response(JSON.stringify({ jsonrpc: "2.0", id: 1, result: { entries: [], latestLedger: 1 } }), { headers: { "content-type": "application/json" } })));
+  assert.equal(await new Network({ rpcUrl: "https://localhost:1", passphrase: "test", wait: 50 }).codeOf(CONTRACT), null);
+  assert.equal(asked, 2);
+});
+
+test("a send that is never answered is looked up, not sent again", async () => {
+  const net = new Network({ rpcUrl: "https://localhost:1", passphrase: Networks.TESTNET }), who = Keypair.random();
+  const make = async () => new TransactionBuilder(new Account(who.publicKey(), "1"), { fee: "100", networkPassphrase: Networks.TESTNET }).setTimeout(60).build();
+  const server = net.server as unknown as Record<string, (hash?: string) => Promise<unknown>>;
+  let sent = 0;
+  server.sendTransaction = async () => { sent += 1; throw new Error("timeout of 10000ms exceeded"); };
+  server.pollTransaction = async () => ({ status: "SUCCESS", ledger: 7 });
+  assert.equal((await net.submit("a", make)).done.status, "SUCCESS");
+  assert.equal(sent, 1);
+});

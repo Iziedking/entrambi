@@ -25,6 +25,9 @@ const isBusy = (e: unknown) => {
   const { code, message } = (e ?? {}) as { code?: unknown; message?: unknown };
   return code === -32004 || /queue full|retry later|\b(429|502|503|504)\b/i.test(String(message));
 };
+/** One stuck request would hold up every deal behind it, so each gets this long. */
+const WAIT_MS = 10_000;
+const isSlow = (e: unknown) => /timeout/i.test(String((e as { message?: unknown } | null)?.message));
 /** The public server keeps about a week of events. This is its answer when our place is older. */
 export const isTooOld = (e: unknown) => /startLedger must be within the ledger range/.test((e as { message?: string } | null)?.message ?? "");
 
@@ -32,7 +35,7 @@ export const isTooOld = (e: unknown) => /startLedger must be within the ledger r
 async function patient<T>(call: () => Promise<T>): Promise<T> {
   for (let i = 0; ; i++) {
     try { return await call(); } catch (e) {
-      if (!isBusy(e) || i >= 4) throw e;
+      if (!(isBusy(e) || isSlow(e)) || i >= 4) throw e;
       await sleep(500 * 2 ** i);
     }
   }
@@ -74,9 +77,9 @@ export class Network {
   /** The ledger of this process's newest write. Older answers are out of date. */
   #newest = 0;
   readonly #turns = new Map<string, Promise<void>>();
-  constructor(o: { rpcUrl: string; passphrase: string } = TESTNET) {
+  constructor(o: { rpcUrl: string; passphrase: string; wait?: number } = TESTNET) {
     this.passphrase = o.passphrase;
-    this.server = new rpc.Server(o.rpcUrl);
+    this.server = new rpc.Server(o.rpcUrl, { timeout: o.wait ?? WAIT_MS });
   }
 
   /** Public servers can be a little behind each other, so an old answer is asked again. */
@@ -107,9 +110,10 @@ export class Network {
     for (let i = 0; ; i++) {
       const tx = await make(), hash = hex(tx.hash());
       const lost = (e: unknown): never => { throw new NoAnswer(hash, e); };
-      const sent = await this.server.sendTransaction(tx).catch(lost);
-      if (sent.status === "ERROR" && resultCode(sent) === BAD_SEQUENCE && i < 5) { await sleep(2500); continue; }
-      if (sent.status !== "PENDING" && sent.status !== "DUPLICATE") throw new Error(`not accepted: ${sent.status} ${resultCode(sent)}`);
+      // Without an answer it may still have arrived, so look for it and never send another.
+      const sent = await this.server.sendTransaction(tx).catch((e: unknown) => (isSlow(e) ? null : lost(e)));
+      if (sent?.status === "ERROR" && resultCode(sent) === BAD_SEQUENCE && i < 5) { await sleep(2500); continue; }
+      if (sent && sent.status !== "PENDING" && sent.status !== "DUPLICATE") throw new Error(`not accepted: ${sent.status} ${resultCode(sent)}`);
       const done = await patient(() => this.server.pollTransaction(hash, { attempts: 60 })).catch(lost);
       if (done.status === rpc.Api.GetTransactionStatus.NOT_FOUND) throw new NoAnswer(hash);
       this.#newest = Math.max(this.#newest, done.ledger);

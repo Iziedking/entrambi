@@ -497,3 +497,29 @@ test("a trader's dropped call starts again, so it never reads out a farmer's dea
   await (await s.trader(number, "+1")).next({ speech: DEAL });
   assert.match((await s.dial("+1")).last().say, /^This is Entrambi, a test/);
 });
+
+test("words from a real call: box and bag are one unit, and meals is maize", async () => {
+  const { dial, store } = phone(async (t) => { assert.match(t, /10 bags of maize\./); return say({ deliver_by: "2026-12-25" }); });
+  const c = await dial();
+  await c.next({ speech: "I have 10 box of meals. 50,000 naira for one bag. I will deliver on Friday." });
+  assert.match(c.last().say, /10 bags of maize, 50,000 naira for one bag.*Friday 25 December/);
+  for (const speech of ["Yes.", "One zero one.", "Yes."]) await c.next({ speech });
+  while (c.last().expect === "wait") await c.next();
+  assert.equal(store.state.deals[0]!.terms.unitPrice, 50000);
+});
+
+test("a price that was heard but not placed needs only a yes", async () => {
+  const speech = "ten bags of maize, fifty thousand naira, on the thirtieth of December";
+  for (const [answer, then] of [
+    [{ speech: "Yes." }, /50,000 naira for one bag\. Total 500,000/], [{ keys: "1" }, /50,000 naira for one bag\. Total/],
+    [{ speech: "one bag" }, /50,000 naira for one bag\. Total/], [{ speech: "forty thousand naira for one bag" }, /40,000 naira for one bag\. Total/],
+    [{ speech: "no" }, /^What is the price for one bag, in naira/], [{ keys: "2" }, /^What is the price for one bag/],
+    [{ speech: "she" }, /I did not get that\. I heard 50,000 naira\. Is that the price for one bag/],
+  ] as [Input, RegExp][]) {
+    const c = await phone().dial();
+    const asked = await c.next({ speech });
+    assert.match(asked.say, /^I heard 50,000 naira\. Is that the price for one bag\?/);
+    assert.equal(asked.about, "unitPrice");
+    assert.match((await c.next(answer)).say, then, JSON.stringify(answer));
+  }
+});

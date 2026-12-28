@@ -57,3 +57,33 @@ export function statusAnswer(deal: Pick<OnChain, "state" | "refund_after"> | nul
       return UNKNOWN;
   }
 }
+
+export type PaymentStatus = "waiting" | "locked" | "paid" | "returned" | "unknown";
+/** The answer for any seller, by link or through the API. */
+export interface PaymentAnswer { status: PaymentStatus; send: boolean; handOver: boolean; say: string }
+
+const KEEP = "Do not send the goods.";
+
+/**
+ * A lock means the goods can travel. Only "paid" means they can change hands,
+ * because a locked payment goes back to the buyer after the deadline.
+ */
+export function paymentAnswer(deal: Pick<OnChain, "state" | "refund_after"> | null, now: number): PaymentAnswer {
+  const no = (status: PaymentStatus, say: string): PaymentAnswer => ({ status, send: false, handOver: false, say });
+  if (!deal || !Number.isFinite(now)) return no("unknown", `We cannot check right now. ${KEEP}`);
+  const deadline = Number(deal.refund_after);
+  switch (STATE[deal.state]) {
+    case "Open":
+      return no("waiting", `No money yet. ${KEEP}`);
+    case "Locked":
+      if (now >= deadline) return no("locked", `The deadline has passed, so the money can go back to the buyer at any moment. ${KEEP}`);
+      if (deadline - now < MARGIN_SECONDS) return no("locked", `The money is locked, but it can go back to the buyer ${sayWhen(deadline)}. That is too close. ${KEEP}`);
+      return { status: "locked", send: true, handOver: false, say: "The money is locked. You can send the goods. Do not hand them over until this says paid." };
+    case "Released":
+      return { status: "paid", send: true, handOver: true, say: "Paid. You can hand the goods over." };
+    case "Refunded":
+      return no("returned", `The money went back to the buyer. ${KEEP}`);
+    default:
+      return no("unknown", `We cannot check right now. ${KEEP}`);
+  }
+}

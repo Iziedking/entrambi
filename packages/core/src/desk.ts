@@ -69,7 +69,7 @@ export class Desk {
   }
 
   /** Reads Stellar every time. Null if the answer is late, old or missing. */
-  async #read(deal: DealRecord, wallClock: number): Promise<{ onChain: OnChain; now: number } | null> {
+  async read(deal: DealRecord, wallClock: number): Promise<{ onChain: OnChain; now: number } | null> {
     try {
       const { deal: onChain, ledger, now } = await within(this.#statusMs, this.chain.readDeal(deal.id, deal.lastLedger));
       if (ledger < deal.lastLedger || Math.abs(wallClock - now) > 120) return null;
@@ -82,7 +82,7 @@ export class Desk {
 
   /** What the farmer hears. Any problem becomes "I cannot check right now". */
   async status(deal: DealRecord, wallClock = Date.now() / 1000): Promise<Answer> {
-    const seen = await this.#read(deal, wallClock);
+    const seen = await this.read(deal, wallClock);
     return seen ? statusAnswer(seen.onChain, seen.now) : UNKNOWN;
   }
 
@@ -93,7 +93,7 @@ export class Desk {
 
   /** The state and the wallet that holds the trader's side, or null if we cannot be sure. */
   async look(deal: DealRecord, wallClock = Date.now() / 1000): Promise<{ state: (typeof STATE)[number]; buyer: string | null } | null> {
-    const seen = await this.#read(deal, wallClock), state = seen && STATE[seen.onChain.state];
+    const seen = await this.read(deal, wallClock), state = seen && STATE[seen.onChain.state];
     return seen && state ? { state, buyer: seen.onChain.buyer ?? null } : null;
   }
 
