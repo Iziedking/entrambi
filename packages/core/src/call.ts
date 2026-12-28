@@ -89,23 +89,28 @@ export class CallLine {
     this.#onCompare = o.onCompare ?? (() => {});
   }
 
-  /** One step. The same step sent twice gets the same reply and does nothing new. */
-  handle(callId: string, step: number, input: Input = {}, caller = callId): Promise<Reply> {
+  /**
+   * One step. The same step sent twice gets the same reply and does nothing new.
+   * With `resume`, a new call carries on from this caller's last one if the line dropped.
+   * Use it only when the caller's number cannot be faked, because it reads their deal out.
+   */
+  handle(callId: string, step: number, input: Input = {}, caller = callId, resume = false): Promise<Reply> {
     const before = this.#queue.get(callId) ?? Promise.resolve();
-    const now = before.then(() => this.#handle(callId, step, input, caller));
+    const now = before.then(() => this.#handle(callId, step, input, caller, resume));
     const settled = now.catch(() => {}).then(() => { if (this.#queue.get(callId) === settled) this.#queue.delete(callId); });
     this.#queue.set(callId, settled);
     return now;
   }
 
-  async #handle(callId: string, step: number, input: Input, caller: string): Promise<Reply> {
+  async #handle(callId: string, step: number, input: Input, caller: string, resume: boolean): Promise<Reply> {
     const now = this.#clock();
     for (const [id, old] of this.#sessions) if (now - old.touched > FORGET_MS) this.#sessions.delete(id);
 
-    let s = this.#sessions.get(callId);
+    let s = this.#sessions.get(callId), carryOn: Next | undefined;
     if (!s) {
       if (step !== 0) return { step: step + 1, say: `This call was cut off on our side. ${CAREFUL} Please call again.`, expect: "end" };
       s = { caller, step: 0, stage: "start", touched: now, last: null, farmer: true, draft: {}, missing: [], odd: [], misses: 0, compares: 0 };
+      if (resume) carryOn = this.#carryOn(s);
       this.#sessions.set(callId, s);
     }
     if (s.last && (step !== s.step || s.last.expect === "end")) return s.last;
@@ -113,7 +118,7 @@ export class CallLine {
 
     let next: Next;
     if (!s.last) {
-      next = {
+      next = carryOn ?? {
         say: `This is Entrambi, a test with test money. A computer turns your words into text. To sell, ${SAY_DEAL.toLowerCase()} If you have a deal number, type it.`,
         expect: "either", keys: 6,
       };
@@ -133,6 +138,34 @@ export class CallLine {
       delete s.account; delete s.heard; delete s.job; delete s.deal;
     }
     return s.last;
+  }
+
+  /**
+   * Takes over what a farmer had already said on a call that dropped. It never waits,
+   * because the first answer of a call also needs time to ask Twilio about it.
+   * A trader starts again, so that a farmer's deal is never read out to one.
+   */
+  #carryOn(s: Session): Next | undefined {
+    const [id, old] = [...this.#sessions].findLast(([, o]) => o.caller === s.caller) ?? [];
+    if (!id || !old?.farmer || old.last?.expect === "end") return;
+    const again = (next: Next): Next => ({ ...next, say: `This is Entrambi again. We carry on from where the line dropped. ${next.say}` });
+    const take = () => {
+      this.#sessions.delete(id);
+      Object.assign(s, { stage: old.stage, draft: { ...old.draft }, missing: old.missing, odd: old.odd, account: old.account, heard: old.heard, job: old.job });
+    };
+    switch (old.stage) {
+      case "thinking": case "recording":
+        take();
+        return again({ say: "One moment.", expect: "wait" });
+      case "ask":
+        take();
+        return again(this.#askNext(s));
+      case "confirm": case "bank": case "bankConfirm":
+        take();
+        s.stage = "confirm";
+        s.short = true;
+        return again({ say: this.#readBackShort(s), expect: "keys", keys: 3 });
+    }
   }
 
   async #next(s: Session, { speech, keys }: Input): Promise<Next> {

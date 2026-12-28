@@ -15,8 +15,11 @@ const LANGUAGE = "en-GB", ENGINE = { first: "deepgram_nova-3", again: "phone_cal
 const KEY_HINTS = "yes, no, check, trader, again, zero, one, two, three, four, five, six, seven, eight, nine";
 const HINTS = "naira, thousand, bags, baskets, crates, maize, tomatoes, onions, yams, rice, beans, cassava, pepper, each, deliver, Monday, Tuesday, Wednesday, Thursday, Friday, Saturday, Sunday, December, January";
 
-/** The person on the phone. The number is only for counting failed tries. */
-export interface LiveCall { person: string }
+/**
+ * The person on the phone. `rang` means that our side rang them, so the number is
+ * really theirs. A number that calls in can be faked.
+ */
+export interface LiveCall { person: string; rang: boolean }
 /** Why a call is not accepted. On our side means that we could not find out, so the caller hears a sentence. */
 export interface NotLive { why: string; ourSide?: true }
 export type LookUp = (call: string) => Promise<LiveCall | NotLive>;
@@ -47,7 +50,8 @@ export function twilioCalls(o: { account: string; key: string; secret: string },
         const c = (await res.json()) as Record<string, unknown>;
         if (c.sid !== call || c.account_sid !== o.account) return { why: "another account's call" };
         if (typeof c.status !== "string" || OVER.has(c.status)) return { why: "this call is over" };
-        return { person: String(String(c.direction).startsWith("outbound") ? c.to : c.from) };
+        const rang = String(c.direction).startsWith("outbound");
+        return { person: String(rang ? c.to : c.from), rang };
       }
     } catch {
       return { why: "Twilio could not be asked in time", ourSide: true };

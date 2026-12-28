@@ -23,9 +23,9 @@ const live = { sid: call, account_sid: account, status: "in-progress", direction
 
 test("a live call of ours is accepted, with the person's number", async () => {
   const { asked, lookUp } = twilio([[200, live]]);
-  assert.deepEqual(await lookUp(call), { person: "+2340000000" });
+  assert.deepEqual(await lookUp(call), { person: "+2340000000", rang: true });
   assert.deepEqual(asked, [{ url: `https://api.twilio.com/2010-04-01/Accounts/${account}/Calls/${call}.json`, auth: `Basic ${Buffer.from(`${key}:s`).toString("base64")}` }]);
-  assert.deepEqual(await twilio([[200, { ...live, direction: "inbound", status: "ringing" }]]).lookUp(call), { person: "+15550100" });
+  assert.deepEqual(await twilio([[200, { ...live, direction: "inbound", status: "ringing" }]]).lookUp(call), { person: "+15550100", rang: false });
 });
 
 test("anything else is refused with a reason", async () => {
@@ -39,7 +39,7 @@ test("anything else is refused with a reason", async () => {
 
 test("a call that is not listed yet is asked about three times at most", async () => {
   const late = twilio([[404], [404], [200, live]]), never = twilio([[404]]);
-  assert.deepEqual(await late.lookUp(call), { person: "+2340000000" });
+  assert.deepEqual(await late.lookUp(call), { person: "+2340000000", rang: true });
   assert.deepEqual(await never.lookUp(call), { why: "Twilio does not know this call" });
   assert.deepEqual([late.asked.length, never.asked.length], [3, 3]);
 });
@@ -50,7 +50,7 @@ test("one time limit covers every try with a slow Twilio", async () => {
   const stuck = await time(twilio([[200, live]], 5000, limit)), each = await time(twilio([[404]], 200, limit));
   assert.deepEqual([stuck.said, each.said], [late, late]);
   for (const { ms } of [stuck, each]) assert.ok(ms >= 250 && ms < 500, `${ms} ms`);
-  assert.deepEqual((await time(twilio([[404], [200, live]], 100, limit))).said, { person: "+2340000000" });
+  assert.deepEqual((await time(twilio([[404], [200, live]], 100, limit))).said, { person: "+2340000000", rang: true });
 });
 
 test("only a real call number is put into Twilio's address", async () => {

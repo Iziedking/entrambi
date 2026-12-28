@@ -148,7 +148,7 @@ const ORIGIN = "https://demo.example";
 /** A phone that knows one live call, CAlive, and counts how often Twilio is asked. */
 async function phone(t: TestContext) {
   const asked: string[] = [], state = { live: true };
-  const s = await serve(t, { phone: { origin: ORIGIN, lookUp: async (call) => { asked.push(call); await new Promise((r) => setTimeout(r, 40)); return call === "CAlate" ? { why: "Twilio could not be asked in time", ourSide: true } : call.startsWith("CAlive") || call === "CAboom" ? (state.live ? { person: "+2340000000" } : { why: "this call is over" }) : { why: "Twilio does not know this call" }; } } });
+  const s = await serve(t, { phone: { origin: ORIGIN, lookUp: async (call) => { asked.push(call); await new Promise((r) => setTimeout(r, 40)); return call === "CAlate" ? { why: "Twilio could not be asked in time", ourSide: true } : call.startsWith("CAlive") || call === "CAboom" ? (state.live ? { person: "+2340000000", rang: call !== "CAlive-in" } : { why: "this call is over" }) : { why: "Twilio does not know this call" }; } } });
   const ring = (path: string, fields: Record<string, string>, type = "application/x-www-form-urlencoded") =>
     fetch(s.url + path.replace(ORIGIN, ""), { method: "POST", headers: { "content-type": type }, body: new URLSearchParams(fields).toString() });
   const next = async (r: Response) => /action="([^"]+)"/.exec(await r.text())![1]!;
@@ -164,8 +164,14 @@ test("a live call joins the demo whose address it was given, and Twilio is asked
   const step = await next(first);
   assert.match(step, /^https:\/\/demo\.example\/api\/phone\/phone-key-2\/1\/[\w-]{43}$/);
   assert.match(await (await ring(`${step}?method=POST`, { CallSid: "CAlive", Digits: "1" })).text(), /<Hangup\/>/);
-  assert.deepEqual(calls, [["CAlive", 0, { speech: "ten bags" }, "+2340000000"], ["CAlive", 1, { keys: "1" }, "CAlive"]]);
+  assert.deepEqual(calls, [["CAlive", 0, { speech: "ten bags" }, "+2340000000", true], ["CAlive", 1, { keys: "1" }, "CAlive", false]]);
   assert.deepEqual(asked, ["CAlive"]);
+});
+
+test("a number that calls in can be faked, so it never carries on another call", async (t) => {
+  const { ring, calls, at } = await phone(t);
+  await ring(at, { CallSid: "CAlive-in" });
+  assert.deepEqual(calls, [["CAlive-in", 0, {}, "+2340000000", false]]);
 });
 
 test("a known address is useless without a live call", async (t) => {

@@ -208,14 +208,14 @@ export class Visit {
   }
 
   /** One step of a call from a real phone. It uses the same deals as the phones on the page. */
-  async realCall(call: string, step: number, input: Input, caller: string): Promise<Reply> {
+  async realCall(call: string, step: number, input: Input, caller: string, resume = false): Promise<Reply> {
     if (!this.#real) throw new Error("the real phone is off");
     this.#touched = Date.now();
     if (step === 0) {
       if (this.#used.calls >= MOST.calls) throw new Sorry("This demo has reached its limit of calls. Please start a new one.");
       this.#used.calls += 1;
     }
-    const reply = await this.#real.line.handle(`real:${call}`, step, input, caller);
+    const reply = await this.#real.line.handle(`real:${call}`, step, input, caller, resume);
     if (step === 0) this.#steps = [];
     this.#steps[step] ??= stepWords(input, step, reply);
     this.#lastHeard = reply.expect === "end" ? 0 : Date.now();
@@ -223,6 +223,7 @@ export class Visit {
   }
 
   #start(deal: DealRecord) {
+    if (deal === this.#deal) return; // a call that dropped and the one that carried on can both report it
     if (this.#deal) this.#before.set(this.#deal.id, this.#phase);
     this.#deal = deal;
     this.#said = undefined;

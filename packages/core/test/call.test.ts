@@ -7,12 +7,12 @@ const DEAL = "ten bags of maize, fifty thousand naira each, on the thirtieth of 
 const fields = { item: "maize", quantity: 10, unit: "bag", unit_price: 50000, deliver_by: "2026-12-30", ask: [] as string[] };
 const say = (over: object = {}) => JSON.stringify({ ...fields, ...over });
 
-function phone(understand: Understand = async () => say(), o: { maxSteps?: number; replyMs?: number } = {}) {
+function phone(understand: Understand = async () => say(), o: { maxSteps?: number; replyMs?: number; resume?: boolean } = {}) {
   const s = setUp(), errors: unknown[] = [];
   let now = NOW, calls = 0;
   const line = new CallLine({ desk: s.desk, understand, replyMs: 40, clock: () => now, onError: (e) => errors.push(e), ...o });
   const dial = async (caller?: string) => {
-    const id = `call-${++calls}`, heard: Reply[] = [await line.handle(id, 0, {}, caller)];
+    const id = `call-${++calls}`, heard: Reply[] = [await line.handle(id, 0, {}, caller, o.resume)];
     const next = async (input: Input = {}) => { const r = await line.handle(id, heard.at(-1)!.step, input, caller); heard.push(r); return r; };
     return { id, heard, next, last: () => heard.at(-1)! };
   };
@@ -431,4 +431,69 @@ test("one key at the start is not taken as a wrong deal number", async () => {
   const c = await dial();
   assert.match((await c.next({ keys: "1" })).say, /A deal number has six numbers/);
   assert.match((await c.next({ speech: DEAL })).say, /10 bags of maize/);
+});
+
+const AGAIN = /^This is Entrambi again\. We carry on from where the line dropped\./;
+
+test("a farmer whose line drops carries on from the same phone", async () => {
+  let asked = 0;
+  const { dial, store } = phone(async () => { asked += 1; return say(); }, { resume: true });
+  const a = await dial("+1");
+  await a.next({ speech: DEAL }); // the line drops during the read-back
+  const b = await dial("+1");
+  assert.match(b.last().say, AGAIN);
+  assert.match(b.last().say, /10 bags of maize, 50,000 naira for one bag.*any three numbers/);
+  assert.match((await a.next({ speech: "yes" })).say, /cut off on our side/); // only one of the two calls can go on
+  await b.next({ speech: "One zero one." }); // it drops again, before the name is confirmed
+  const c = await dial("+1");
+  assert.match(c.last().say, /10 bags of maize/);
+  assert.equal(store.state.deals.length, 0);
+  await c.next({ speech: "one zero one" });
+  await c.next({ speech: "yes" });
+  assert.match(c.last().say, /Your deal number is/);
+  assert.deepEqual([store.state.deals.length, asked], [1, 1]);
+  assert.match((await dial("+1")).last().say, /^This is Entrambi, a test/); // a finished call is not carried on
+});
+
+test("a line that drops while the deal is written does not write it twice", async () => {
+  let free = () => {};
+  const s = phone(undefined, { resume: true });
+  s.chain.slow = new Promise<void>((yes) => { free = yes; });
+  const a = await s.dial("+1");
+  await a.next({ speech: DEAL });
+  for (const keys of ["1", "101", "1"]) await a.next({ keys });
+  assert.equal(a.last().expect, "wait");
+  const b = await s.dial("+1");
+  assert.equal(b.last().expect, "wait");
+  free();
+  assert.match((await b.next()).say, /Your deal number is/);
+  assert.deepEqual([s.store.state.deals.length, s.chain.opened], [1, 1]);
+});
+
+test("a question that was open when the line dropped is asked again, with what was already said", async () => {
+  const { dial } = phone(async () => say({ deliver_by: null, ask: ["deliver_by"] }), { resume: true });
+  const a = await dial("+1");
+  await a.next({ speech: "ten bags of maize, fifty thousand naira each" });
+  assert.match(a.last().say, /Which day/);
+  const b = await dial("+1");
+  assert.match(b.last().say, AGAIN);
+  assert.match(b.last().say, /Which day/);
+  assert.match((await b.next({ speech: "the thirtieth of December" })).say, /10 bags of maize.*30 December/);
+});
+
+test("only the same phone carries on, for a short time, and only on a line that allows it", async () => {
+  const s = phone(undefined, { resume: true }), first = /^This is Entrambi, a test/;
+  await (await s.dial("+1")).next({ speech: DEAL });
+  assert.match((await s.dial("+2")).last().say, first);
+  s.later(16 * 60_000);
+  assert.match((await s.dial("+1")).last().say, first);
+  const page = phone();
+  await (await page.dial("+1")).next({ speech: DEAL });
+  assert.match((await page.dial("+1")).last().say, first);
+});
+
+test("a trader's dropped call starts again, so it never reads out a farmer's deal", async () => {
+  const s = phone(undefined, { resume: true }), { number } = await s.sell();
+  await (await s.trader(number, "+1")).next({ speech: DEAL });
+  assert.match((await s.dial("+1")).last().say, /^This is Entrambi, a test/);
 });

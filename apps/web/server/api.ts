@@ -189,7 +189,7 @@ export function api(o: Options): Server {
       note(why);
       throw new Bad(403, "Only a live call can use this.");
     };
-    let caller = call;
+    let caller = call, rang = false;
     if (step > 0) {
       if (!passes.right(pass, key, call, step)) return refuse(pass ? "wrong pass" : "no pass");
     } else {
@@ -204,10 +204,10 @@ export function api(o: Options): Server {
         return lastWords("We could not check this call. Do not load, and do not unload. Please call again.");
       }
       falseCalls.set(demo, falseCalls.get(demo)! - 1);
-      caller = live.person;
+      ({ person: caller, rang } = live);
     }
     try {
-      const reply = await demo.realCall(call, step, input, caller);
+      const reply = await demo.realCall(call, step, input, caller, rang);
       return toTwiml(reply, `${o.phone.origin}/api/phone/${key}/${reply.step}/${passes.make(key, call, reply.step)}`);
     } catch (e) {
       if (!(e instanceof Sorry)) o.onError(e);
