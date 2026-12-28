@@ -8,10 +8,11 @@ import {
   type Chain, type Compared, type DealRecord, type Field, type Input, type ReleaseEvent, type Reply, type Terms,
 } from "@entrambi/core";
 import { lockArgs, NoAnswer, tagged, txLink, V, type Done, type Payment } from "@entrambi/core/stellar";
-import { attack, giveTestNaira, sample, traderWallet } from "@entrambi/testnet";
+import { giveTestNaira, sample, traderWallet } from "@entrambi/testnet";
 import type { Answers, Source } from "./ai.ts";
 import type { Feed } from "./feed.ts";
 import type { Ground } from "./ground.ts";
+import { steal } from "./steal.ts";
 import { PHONE_STEPS } from "./twilio.ts";
 
 export type Side = "farmer" | "trader";
@@ -32,9 +33,10 @@ const START_NAIRA = 1_000_000, FUND_NAIRA = 500_000;
 /** The one wallet build that we pay to create, from stellar/smart-account-kit 0.11.1. */
 export const WALLET_CODE = "c514d35ea67eaea9bfc1fb3327854c0c06111bc1ddebd4fe217c504c1004b9e1";
 /** One step of a real call. Words are shown to this visit alone and kept only in memory. Typed numbers are only counted. */
-const stepWords = ({ speech, keys }: Input, step: number, { expect, keys: count }: Reply) => {
+const ASKED: Record<Field, string> = { item: "what is sold", quantity: "how many", unit: "bag, basket or crate", unitPrice: "the price", deliverBy: "the day" };
+const stepWords = ({ speech, keys }: Input, step: number, { expect, keys: count, about }: Reply) => {
   const got = step === 0 ? "Answered" : keys ? `Heard ${keys.length} ${keys.length === 1 ? "key" : "keys"}` : speech ? `Heard "${speech.slice(0, 160)}"` : "Heard nothing";
-  const next = { speech: "asked for words", keys: `asked for ${count} ${count === 1 ? "key" : "keys"}`, either: "asked for words or keys", wait: "asked to wait", end: "ended the call" }[expect];
+  const next = about && expect !== "end" ? `asked for ${ASKED[about]}` : { speech: "asked for words", keys: `asked for ${count} ${count === 1 ? "key" : "keys"}`, either: "asked for words or keys", wait: "asked to wait", end: "ended the call" }[expect];
   return `${got}, ${next}`;
 };
 /** An error whose words are safe to show to the visitor. */
@@ -463,18 +465,10 @@ export class Visit {
   /** Real attempts with our own server's key. Each one is sent and must fail. */
   async #steal() {
     const deal = this.#need("Locked", "There is no locked money to steal.");
-    const { chain, net, line, wasmHash } = this.#ground, us = line.publicKey();
-    const tries: [string, string, Parameters<typeof attack>[1]["args"]][] = [
-      ["Our server tries to release the money itself", "release", this.#releaseArgs(deal)],
-      ["Our server tries to refund before the deadline", "refund", [V.u64(deal.id)]],
-      ["Our server tries to name another trader", "name_buyer", [V.u64(deal.id), V.addr(us)]],
-      ["Our server tries to swap in its own payout account", "lock", this.#lockArgs(deal, us, us)],
-    ];
-    for (const [what, fn, args] of tries) {
-      const r = await attack(net, { contractId: chain.contractId, wasmHash, dealId: deal.id, fn, args, attacker: line });
-      if (!r.failed) throw new Error(`an attack was not refused: ${fn}`);
-      this.#record(what, r.hash, REASON[r.why] ?? r.why);
-    }
+    await steal(this.#ground, {
+      dealId: deal.id, buyer: "trader", release: this.#releaseArgs(deal), lock: (buyer, payout) => this.#lockArgs(deal, buyer, payout),
+      record: (what, hash, why) => this.#record(what, hash, why),
+    });
     this.#phase = await this.#reread(deal);
   }
 
@@ -557,9 +551,3 @@ export class Visit {
   }
 }
 export type View = ReturnType<Visit["view"]>;
-
-const REASON: Record<string, string> = {
-  "auth error": "Only the trader can approve this",
-  "contract error 4": "The money is already locked, so this cannot change",
-  "contract error 11": "The deadline has not passed",
-};

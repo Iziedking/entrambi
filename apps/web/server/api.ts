@@ -5,6 +5,7 @@ import { isIPv6 } from "node:net";
 import { extname, join, normalize } from "node:path";
 import type { Input, Reply } from "@entrambi/core";
 import type { Step } from "@entrambi/core/approve";
+import { Missing, type Payments } from "./payments.ts";
 import { heard, lastWords, Passes, toTwiml, type PhoneLine } from "./twilio.ts";
 import { Sorry, type Act, type Side, type View, type Visit } from "./visit.ts";
 
@@ -27,8 +28,11 @@ export interface Demo {
   approve: Visit["approve"];
   view(): View;
 }
+export type Pay = Pick<Payments, "create" | "view" | "wallet" | "walletReady" | "ask" | "approve" | "refund" | "steal">;
 export interface Options {
   start(): Demo;
+  /** Payment requests, shared by everyone who has the link. */
+  payments: Pay;
   dist: string;
   onError(e: unknown): void;
   /** Without this there is no real phone. */
@@ -43,7 +47,9 @@ const TYPES: Record<string, string> = {
   ".html": "text/html; charset=utf-8", ".js": "text/javascript; charset=utf-8", ".css": "text/css; charset=utf-8",
   ".woff2": "font/woff2", ".woff": "font/woff", ".svg": "image/svg+xml", ".png": "image/png",
 };
-const PAGES = new Set(["/", "/app", "/demo"]);
+const PAGES = new Set(["/", "/app", "/demo", "/shop", "/new"]), PAYMENT = "[\\w-]{16}";
+/** Any website may ask about a payment. No cookie or key is involved. */
+const OPEN = { "access-control-allow-origin": "*", "access-control-allow-methods": "GET, POST, OPTIONS", "access-control-allow-headers": "content-type" };
 const SAFETY = {
   "content-security-policy": "default-src 'self'; connect-src 'self' https://soroban-testnet.stellar.org; img-src 'self' data:; object-src 'none'; base-uri 'none'; form-action 'self'; frame-ancestors 'none'",
   "x-content-type-options": "nosniff",
@@ -119,10 +125,42 @@ export function api(o: Options): Server {
     return demo;
   };
 
+  const who = (req: IncomingMessage) => visitorOf(req.socket.remoteAddress, String(req.headers["x-forwarded-for"] ?? "") || undefined);
+  /** Where people open this server, for the link in an answer. */
+  const home = (req: IncomingMessage) => {
+    const host = String(req.headers.host ?? ""), secure = String(req.headers["x-forwarded-proto"] ?? "").split(",")[0]!.trim() === "https";
+    return /^[\w.-]+(:\d+)?$/.test(host) ? `${secure ? "https" : "http"}://${host}` : "";
+  };
+
+  /** For shops and other systems: make a payment request, and ask if the money is there. */
+  const open = async (req: IncomingMessage, path: string): Promise<[number, unknown]> => {
+    const id = new RegExp(`^/v1/payments/(${PAYMENT})$`).exec(path)?.[1];
+    const made = path === "/v1/payments" && req.method === "POST" ? await o.payments.create(await body(req), who(req)) : null;
+    if (!made && !(id && req.method === "GET")) throw new Bad(404, "There is nothing here.");
+    const view = made ?? await o.payments.view(id!);
+    return [made ? 201 : 200, { ...view, pay_url: `${home(req)}/pay/${view.id}` }];
+  };
+
+  /** The buyer's steps on a payment page. The buyer's device signs, and our server only passes it on. */
+  const pay = async (req: IncomingMessage, id: string): Promise<[number, unknown]> => {
+    const b = await body(req, MAX_SIGNED), text = (v: unknown) => words(v, MAX_SIGNED) ?? "", wallet = words(b.wallet, 56) ?? "", visitor = who(req);
+    const step = () => oneOf<Step>(b.step, ["lock", "release"], "step");
+    switch (oneOf(b.do, ["wallet", "wallet-ready", "ask", "approve", "refund", "steal"], "step")) {
+      case "wallet": return [200, await o.payments.wallet(id, wallet, visitor)];
+      case "wallet-ready": return [200, await o.payments.walletReady(id, wallet, text(b.tx))];
+      case "ask": return [200, await o.payments.ask(id, step(), wallet, visitor)];
+      case "approve": return [200, await o.payments.approve(id, step(), wallet, text(b.entry), visitor)];
+      case "refund": return [200, await o.payments.refund(id, visitor)];
+      case "steal": return [202, await o.payments.steal(id, visitor)];
+    }
+  };
+
   const route = async (req: IncomingMessage, path: string): Promise<[number, unknown]> => {
+    const paying = new RegExp(`^/api/pay/(${PAYMENT})$`).exec(path)?.[1];
+    if (paying && req.method === "POST") return pay(req, paying);
     if (path === "/api/health" && req.method === "GET") return [200, { ok: true }];
     if (path === "/api/visit" && req.method === "POST") {
-      const demo = start(visitorOf(req.socket.remoteAddress, String(req.headers["x-forwarded-for"] ?? "") || undefined));
+      const demo = start(who(req));
       return [201, { visit: demo.id, view: demo.view() }];
     }
     const demo = demos.get(String(req.headers["x-visit"] ?? ""));
@@ -216,7 +254,7 @@ export function api(o: Options): Server {
   };
 
   const file = (path: string, res: ServerResponse) => {
-    const page = PAGES.has(path), inside = page ? "index.html" : normalize(path).replace(/^[/\\]+/, "");
+    const page = PAGES.has(path) || new RegExp(`^/pay/${PAYMENT}$`).test(path), inside = page ? "index.html" : normalize(path).replace(/^[/\\]+/, "");
     const full = join(o.dist, inside), type = TYPES[extname(full)];
     if (inside.startsWith("..") || !type || !existsSync(full)) {
       res.writeHead(404, { ...SAFETY, "content-type": "text/plain; charset=utf-8" }).end("There is nothing here.");
@@ -229,15 +267,18 @@ export function api(o: Options): Server {
   return createServer((req, res) => {
     let path: string;
     try { path = decodeURIComponent(new URL(req.url ?? "/", "http://local").pathname); } catch { path = "/api/bad"; }
-    if (!path.startsWith("/api/")) {
+    const isOpen = path.startsWith("/v1/");
+    if (isOpen && req.method === "OPTIONS") { res.writeHead(204, { ...SAFETY, ...OPEN }).end(); return; }
+    if (!path.startsWith("/api/") && !isOpen) {
       if (req.method === "GET" || req.method === "HEAD") return file(path, res);
       path = "/api/bad";
     }
     const answer = (status: number, value: unknown) =>
-      res.writeHead(status, { ...SAFETY, "content-type": "application/json; charset=utf-8", "cache-control": "no-store" }).end(JSON.stringify(value));
+      res.writeHead(status, { ...SAFETY, ...(isOpen ? OPEN : {}), "content-type": "application/json; charset=utf-8", "cache-control": "no-store" }).end(JSON.stringify(value));
     const failed = (e: unknown) => {
       if (e instanceof Bad) return answer(e.status, { error: e.message });
-      if (e instanceof Sorry) return answer(409, { error: e.message });
+      if (e instanceof Missing) return answer(404, { error: e.message });
+      if (e instanceof Sorry) return answer(isOpen ? 400 : 409, { error: e.message });
       o.onError(e);
       return answer(500, { error: "Something went wrong on our side. Please try again." });
     };
@@ -248,6 +289,6 @@ export function api(o: Options): Server {
       }, failed);
       return;
     }
-    route(req, path).then(([status, value]) => answer(status, value), failed);
+    (isOpen ? open : route)(req, path).then(([status, value]) => answer(status, value), failed);
   });
 }

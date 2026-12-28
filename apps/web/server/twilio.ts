@@ -98,6 +98,7 @@ export function toTwiml(reply: Reply, next: string): string {
   if (reply.expect === "wait") return xml(`${say(reply.say)}<Pause length="4"/><Redirect method="POST">${safe(next)}</Redirect>`);
   // A key press can be lost on the way from another country. Twilio's advice is to take speech as well.
   const input = reply.expect === "speech" ? "speech" : "dtmf speech";
+  // It speaks first and listens after. Listening while it speaks lets a loudspeaker or any noise answer the question.
   const speech = ` language="${LANGUAGE}" speechModel="${reply.again ? ENGINE.again : ENGINE.first}" speechTimeout="${reply.keys === 1 ? 1 : reply.expect === "keys" ? 2 : 3}" hints="${reply.expect === "keys" ? KEY_HINTS : HINTS}"`;
-  return xml(`<Gather input="${input}" action="${safe(next)}" method="POST" timeout="8" actionOnEmptyResult="true"${reply.keys ? ` numDigits="${reply.keys}"` : ""}${speech}>${say(reply.say)}</Gather><Redirect method="POST">${safe(next)}</Redirect>`); // if listening fails, ask again instead of hanging up
+  return xml(`${say(reply.say)}<Gather input="${input}" action="${safe(next)}" method="POST" timeout="8" actionOnEmptyResult="true"${reply.keys ? ` numDigits="${reply.keys}"` : ""}${speech}/><Redirect method="POST">${safe(next)}</Redirect>`); // if listening fails, ask again instead of hanging up
 }

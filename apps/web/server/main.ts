@@ -8,6 +8,7 @@ import { Answers, bedrock } from "./ai.ts";
 import { api } from "./api.ts";
 import { Feed } from "./feed.ts";
 import { prepareGround } from "./ground.ts";
+import { Payments } from "./payments.ts";
 import { phoneLine } from "./twilio.ts";
 import { Visit } from "./visit.ts";
 
@@ -41,6 +42,7 @@ await read();
 
 const server = api({
   dist: fileURLToPath(new URL("../dist", import.meta.url)), onError, ...(line ? { phone: line } : {}),
+  payments: new Payments({ ground, onError, path: join(data, "payments.json") }),
   start: () => {
     const visit = new Visit({ ground, answers, releases, payments, onError, ...(phone ? { phone } : {}) });
     visits.add(visit);

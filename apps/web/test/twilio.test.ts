@@ -62,7 +62,7 @@ test("only a real call number is put into Twilio's address", async () => {
 test("each reply becomes the right Twilio step", () => {
   const next = "https://a.example/api/phone/k/2";
   const keys = toTwiml({ step: 2, say: `Say <it> & "go"`, expect: "keys", keys: 10 }, next);
-  assert.match(keys, /<Gather input="dtmf speech" action="https:\/\/a\.example\/api\/phone\/k\/2" method="POST" timeout="8" actionOnEmptyResult="true" numDigits="10" language="en-GB" speechModel="deepgram_nova-3" speechTimeout="2" hints="yes, no, [a-z, ]+"><Say [^>]+>Say &#60;it&#62; &#38; &#34;go&#34;<\/Say><\/Gather><Redirect method="POST">https:\/\/a\.example\/api\/phone\/k\/2<\/Redirect>/);
+  assert.match(keys, /<Response><Say [^>]+>Say &#60;it&#62; &#38; &#34;go&#34;<\/Say><Gather input="dtmf speech" action="https:\/\/a\.example\/api\/phone\/k\/2" method="POST" timeout="8" actionOnEmptyResult="true" numDigits="10" language="en-GB" speechModel="deepgram_nova-3" speechTimeout="2" hints="yes, no, [a-z, ]+"\/><Redirect method="POST">https:\/\/a\.example\/api\/phone\/k\/2<\/Redirect>/);
   assert.match(toTwiml({ step: 2, say: "a", expect: "either" }, next), /input="dtmf speech".*speechTimeout="3"/);
   assert.match(toTwiml({ step: 2, say: "a", expect: "either", again: true }, next), /language="en-GB" speechModel="phone_call"/); // a second try listens in another way
   assert.match(toTwiml({ step: 2, say: "a", expect: "keys", keys: 1 }, next), /input="dtmf speech".*numDigits="1".*speechTimeout="1"/);

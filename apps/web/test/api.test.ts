@@ -5,7 +5,8 @@ import { request } from "node:http";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import test, { type TestContext } from "node:test";
-import { api, visitorOf, type Demo, type Options } from "../server/api.ts";
+import { api, visitorOf, type Demo, type Options, type Pay } from "../server/api.ts";
+import { Missing } from "../server/payments.ts";
 import { Sorry, type View } from "../server/visit.ts";
 
 const root = mkdtempSync(join(tmpdir(), "entrambi-web-")), dist = join(root, "dist");
@@ -14,11 +15,22 @@ writeFileSync(join(dist, "index.html"), "<title>Entrambi</title>");
 writeFileSync(join(dist, "assets", "app.js"), "1");
 writeFileSync(join(root, "keys.js"), "secret");
 
+const LINK = "abcdefghij_-0123";
+/** Payment requests that only write down what they were asked. */
+function pay(calls: unknown[][]): Pay {
+  const view = async (...a: unknown[]) => { calls.push(["view", ...a]); if (a[0] !== LINK) throw new Missing("There is no payment with that ID."); return { id: LINK, status: "waiting" } as never; };
+  const note = (name: string) => async (...a: unknown[]) => { calls.push([name, ...a]); return { ok: true } as never; };
+  return {
+    view, create: async (...a) => { calls.push(["create", ...a]); if (a[0].amount === 0) throw new Sorry("Bad amount."); return { id: LINK, status: "waiting" } as never; },
+    wallet: note("wallet"), walletReady: note("ready"), ask: note("ask"), approve: note("approve"), refund: note("refund"), steal: note("steal"),
+  };
+}
+
 async function serve(t: TestContext, over: Partial<Options> = {}) {
   const gone = { yes: false }, calls: unknown[][] = [], problems: unknown[] = [];
   let n = 0;
   const server = api({
-    dist, onError: (e) => problems.push(e), ...over,
+    dist, onError: (e) => problems.push(e), payments: pay(calls), ...over,
     start: (): Demo => ({
       id: `visit-${++n}`, phoneKey: `phone-key-${n}`, over: () => gone.yes,
       call: async (...a) => { calls.push(a); if (a[1] === "boom") throw new Error("secret words"); return { step: 1, say: "hello", expect: "end" }; },
@@ -230,4 +242,44 @@ test("a caller hears a safe sentence when our side fails or the demo has ended",
   assert.match(await (await ring(at, { CallSid: "CAlive" })).text(), /demo has ended/);
   // Also in the middle of a call, such as after our server has restarted.
   assert.match(await (await ring("/api/phone/phone-key-9/3/old-pass", { CallSid: "CAlive" })).text(), /demo has ended/);
+});
+
+test("any website can make a payment request and ask about it", async (t) => {
+  const { url, post, calls } = await serve(t);
+  const made = await post("/v1/payments", { amount: 45_000, for: "Shoes" }, { origin: "https://shop.example" });
+  assert.equal(made.status, 201);
+  assert.equal(made.headers.get("access-control-allow-origin"), "*");
+  assert.equal(((await made.json()) as { pay_url: string }).pay_url, `${url}/pay/${LINK}`);
+  assert.deepEqual(calls[0], ["create", { amount: 45_000, for: "Shoes" }, "127.0.0.1"]);
+  const asked = await fetch(`${url}/v1/payments/${LINK}`);
+  assert.deepEqual([asked.status, asked.headers.get("access-control-allow-origin"), asked.headers.get("cache-control")], [200, "*", "no-store"]);
+  assert.equal((await fetch(`${url}/v1/payments`, { method: "OPTIONS" })).status, 204);
+  assert.equal((await post("/v1/payments", { amount: 0 })).status, 400);
+  assert.equal((await fetch(`${url}/v1/payments/0123456789abcdef`)).status, 404);
+  for (const path of ["/v1/payments/short", "/v1/payments/", "/v1/other", "/v1/payments"]) assert.equal((await fetch(url + path)).status, 404, path);
+  // Our other routes stay closed to other websites.
+  assert.equal((await fetch(`${url}/api/health`)).headers.get("access-control-allow-origin"), null);
+});
+
+test("the link in an answer cannot be pointed at another place", async (t) => {
+  const { url } = await serve(t), { port } = new URL(url);
+  const link = (headers: Record<string, string>) => new Promise<string>((done, fail) => {
+    request({ host: "127.0.0.1", port, path: `/v1/payments/${LINK}`, headers }, (res) => { let text = ""; res.on("data", (d) => { text += d; }).on("end", () => done((JSON.parse(text) as { pay_url: string }).pay_url)); }).on("error", fail).end();
+  });
+  assert.equal(await link({ host: "entrambi.example", "x-forwarded-proto": "https" }), `https://entrambi.example/pay/${LINK}`);
+  assert.equal(await link({ host: "evil.example/x?" }), `/pay/${LINK}`);
+});
+
+test("the buyer's steps need a payment link, a known step and a limited size", async (t) => {
+  const { url, post, calls } = await serve(t), path = `/api/pay/${LINK}`, wallet = "G".repeat(56);
+  assert.equal((await post("/api/pay/short", { do: "steal" })).status, 404);
+  for (const bad of [{ do: "take" }, {}, { do: "ask", step: "refund", wallet }, { do: "approve", wallet }]) assert.equal((await post(path, bad)).status, 400, JSON.stringify(bad));
+  assert.equal((await post(path, { do: "approve", step: "lock", wallet, entry: "x".repeat(30_000) })).status, 413);
+  assert.deepEqual(calls, []);
+  for (const good of [{ do: "wallet", wallet }, { do: "wallet-ready", wallet, tx: "t" }, { do: "ask", step: "lock", wallet: `${wallet}more` }, { do: "approve", step: "release", wallet, entry: "e" }, { do: "refund" }]) assert.equal((await post(path, good)).status, 200);
+  assert.equal((await post(path, { do: "steal" })).status, 202);
+  const me = "127.0.0.1";
+  assert.deepEqual(calls, [["wallet", LINK, wallet, me], ["ready", LINK, wallet, "t"], ["ask", LINK, "lock", wallet, me], ["approve", LINK, "release", wallet, "e", me], ["refund", LINK, me], ["steal", LINK, me]]);
+  for (const page of ["/shop", "/new", `/pay/${LINK}`]) assert.equal((await fetch(url + page)).status, 200, page);
+  assert.equal((await fetch(`${url}/pay/short`)).status, 404);
 });
