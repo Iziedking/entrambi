@@ -21,11 +21,11 @@ function reason(part: number, using: "call" | "dial" | null): [string, string] {
   switch (part) {
     case 0: return using === "call" ? ["AI listens.", "It turns the farmer's sentence into five terms. It decides nothing."]
       : using === "dial" ? ["No AI here.", "The farmer picks each part from short menus."]
-      : ["The risk.", "\u201cLoad it, I will send the money.\u201d Will it come?"];
+      : ["The risk.", "The buyer is a stranger. \u201cLoad it, I will send the money.\u201d"];
     case 1: return ["Code compares.", "The trader gives their own version. One difference, and nothing can lock."];
     case 2: return ["Stellar locks.", "The full amount goes into a public contract before the truck is loaded."];
     case 3: return ["Stellar answers.", "Any phone can ask. The reply is read from the locked deal."];
-    case 4: return ["Stellar holds.", "Our own server cannot take this money."];
+    case 4: return ["Stellar holds.", "Goods first, then payment. Even we cannot take it."];
     default: return ["Paid.", "The farmer needed no app, no wallet and no internet."];
   }
 }

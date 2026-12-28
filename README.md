@@ -2,20 +2,22 @@
 
 # Entrambi
 
-**Don't load until the money is locked.**
+**Sell a harvest to a buyer you have never met.**
 
-A farmer and a trader agree a deal by phone: ten bags of maize, 50,000 naira each. The trader says, "Load it, I will send the money." The farmer pays for bags and a truck, and the harvest leaves. If the money is late or never comes, the farmer carries the loss.
+A farmer has ten bags of maize. A trader in another town wants them. They have never met. If the farmer loads first, the money may never come. If the trader pays first, the goods may not be what was promised. So each one stays with the people and the market they already know.
 
-With Entrambi, each of them gives the deal separately. The farmer dials a code or calls, from any phone. The trader uses an app. If the two versions match, the trader locks the money on Stellar before the harvest leaves. The farmer dials or calls again to check that it is there. The farmer needs no app, no internet and no wallet.
+Entrambi lets both of them check before they commit. The farmer knows the money is there before loading. The trader sees the goods before the money is paid out. In between, a contract on Stellar holds it, and our own server cannot take it.
 
 | | |
 |---|---|
-| **The problem** | The harvest leaves first. The money comes later, if it comes, and the farmer cannot check. |
-| **What AI does** | It lets a farmer make the deal by speaking. It turns one sentence into five terms: produce, how many, sold by, price and delivery day. |
-| **What Stellar does** | It holds the full amount in a public contract. After the lock, our own server cannot take it, redirect it or refund it early. |
+| **The problem** | Two strangers, and neither can safely go first. |
+| **For the farmer** | Any phone, from the field. Say the deal in one call or pick it from dial menus, then ask again to check that the money is locked. No app, no internet and no wallet. |
+| **For the trader** | An app. Lock the price in naira, look at the goods, then approve the payment. If nothing is delivered, the money goes back. |
+| **What AI does** | Turns one spoken sentence into five terms: produce, how many, sold by, price and delivery day. It decides nothing. |
+| **What Stellar does** | Holds the full amount in a public contract. After the lock, our own server cannot take it, redirect it or refund it early. |
 | **Why both** | AI can mishear, and a server can cheat. So both people give the deal, code compares the two versions, and the money sits where our server has no power over it. |
 
-> **Status, 27 December 2026.** The contract, the dial menus, the call steps, the trader's app and the demo below work on the Stellar test network. You can play both sides in a browser. The dial code `*000*368#` is a practice code that works only on the phone shown there: a live one must be assigned by the regulator and the phone networks. No sale has yet been made over a real phone line. The trader can lock with a test key that our server holds, or with a passkey on their own device, which we have tested only with a simulated device. The money is test money and the bank is simulated.
+> **Status, 28 December 2026.** The contract, the dial menus, the call steps, the trader's app and the demo below work on the Stellar test network. You can play both sides in a browser. The dial code `*000*368#` is a practice code that works only on the phone shown there: a live one must be assigned by the regulator and the phone networks. No sale has yet been made over a real phone line. The trader can lock with a test key that our server holds, or with a passkey on their own device, which we have tested only with a simulated device. The money is test money and the bank is simulated.
 
 ## Try it
 
@@ -49,12 +51,20 @@ Tests: `pnpm test` for the call steps and the web server. For the contract, run 
 
 ## Why this problem
 
+Farmers sell close to home, and traders want to see what they buy:
+
+- **Nigeria, 2017.** In a national survey, 86% of smallholders who sell crops used their local market and 14% used a regional one. They could name more than one. 85% had no contract to sell. Not all of this is about trust: 64% said their market gave the best price, and 26% had no transport to another. ([CGAP](https://documents1.worldbank.org/curated/en/316661513583254475/pdf/122092-WP-PUBLIC-Working-Paper-Survey-Segmentation-of-Smallholders-Nigeria-Oct-2017.pdf), figures 64 and 67, table 11)
+- **Benue State, Nigeria, 2015.** Of 120 fruit and vegetable growers asked at four markets, 57.5% blamed lost produce on having no buyers. ([Kughur and others](https://issr-journals.org/xplore/ijisr/0019/001/IJISR-15-111-07.pdf), table 4)
+- **Benin and Malawi, 1999 to 2000.** Of more than 2,000 answers from traders, only 10 relied on the supplier to judge quality. The traders inspected the goods themselves. ([Fafchamps and Gabre-Madhin](https://doi.org/10.1596/1813-9450-2734))
+
+Being paid late is a real fear:
+
 - **Nigeria, 2021.** Tomato farmers under contract with a processing plant in Kano State were to be paid within 48 hours. In focus groups, most said it took at least about two weeks. The company said it paid within the agreed time, and blamed some delays on sorting out poor-quality tomatoes. Many farmers sold to traders instead, because traders paid on the spot. ([University of Reading thesis](https://doi.org/10.48683/1926.00113470), sections on payment and compliance)
 - **Tanzania, 2014.** 904 farmers growing cotton, sisal, sugarcane or tobacco under contract were asked about payment. About 67% agreed that buyers paid late. ([Bank of Tanzania working paper 8](https://www.bot.go.tz/Publications/Other/Working%20Papers%20Series/en/2020021122482959244.pdf), table 5.8)
 - **Andhra Pradesh, India, 2018.** One of nine farmers who grew maize seed said a company still owed the nine of them more than 10 lakh rupees, over a year after they sold it. The company denied a payment problem, said the seed had trouble germinating, and said it would still pay. ([PARI](https://ruralindiaonline.org/article/we-are-slaves-to-the-company))
 - **Why a phone call.** Of 296 Nigerian maize farmers surveyed, 96% had access to their own mobile phone, but only about a third used a smartphone and half used a basic phone. All of them were in one payment programme, so they may not be typical. ([60 Decibels](https://60decibels.com/insights/babban-gona/))
 
-These are different crops, places and years, and they are about farmers under contract with companies. They show that late payment is real in those groups, not how common it is everywhere. We found no survey of phone deals with traders, which is the case Entrambi is built for. Paying cash on the spot already works when the trader is there with the money. Entrambi is for when the trader is in another town.
+These are different crops, places and years. The late payment figures are about farmers under contract with companies, so they do not show how common it is everywhere. We found no survey of phone deals between farmers and traders who have never met, which is the case Entrambi is built for. Paying cash on the spot already works when the trader is there with the money. Entrambi is for when the trader is in another town.
 
 ## How a deal works
 
@@ -66,7 +76,7 @@ These are different crops, places and years, and they are about farmers under co
 | Match | The app gets a code that works once, for 30 minutes. After a call, the trader hears it and types it in. Our server names a wallet as the trader's only if it comes with that code |
 | Lock | The trader's wallet locks the exact amount. No other wallet can |
 | Farmer checks | Gets "You can load" only if Stellar shows the lock and at least 48 hours are left before the money can go back |
-| Release | The trader checks the goods and releases. The farmer hears "Paid" and unloads |
+| Release | The trader, or someone they trust, looks at the goods first. Then the trader releases the money. The farmer hears "Paid" and unloads |
 | No delivery | 48 hours after the delivery day ends, the money can go back to the trader and nowhere else |
 
 Every status answer except "Paid" also tells the farmer not to unload or not to deliver. If Stellar cannot be reached, the answer is "I cannot check right now."
@@ -106,6 +116,7 @@ The dial menus use no AI at all.
 - **The bank is simulated.** That includes linking an account and adding money in the app. No naira moves. Real use needs a licensed payment partner and identity checks, and we have neither.
 - **The farmer needs a bank account.** In the survey above, only 48% had one.
 - **Unloading early is not covered.** If the farmer unloads before hearing "Paid", Entrambi cannot get the money back.
+- **No photos or listings.** The two people find each other first, by phone or on a market site. A photo would help a trader choose, but it can be old or show another field, so the money waits until the real goods are seen.
 - **It cannot judge the goods.** A trader can refuse good produce. The farmer keeps it but loses the cost of the trip.
 - **All or nothing.** There is no part payment. Locked money waits for a release or the deadline, even if both people want to cancel.
 - **You trust our line for some things.** Our server records the deal and the bank account, and chooses which wallet counts as the trader until the money is locked. It could also tell a caller something false. After the lock it cannot move the money.
@@ -138,7 +149,7 @@ All three share our starting point: a farmer with a basic phone, and money held 
 
 ## Next
 
-A real phone line and dial code, passkey tests on real phones, live AI on calls, and a build that anyone can match to the deployed contract.
+A real phone line and dial code, photos from anyone at the farm with a smartphone, passkey tests on real phones, live AI on calls, and a build that anyone can match to the deployed contract.
 
 ## License
 

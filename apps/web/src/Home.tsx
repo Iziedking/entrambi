@@ -11,23 +11,27 @@ import "./home.css";
 const day = (ahead: number) => new Intl.DateTimeFormat("en-GB", { timeZone: "Africa/Lagos", weekday: "long", day: "numeric", month: "long" })
   .format(Date.now() + ahead * 86400_000).replace(",", "");
 
-/** How such a sale goes without Entrambi. */
-const TODAY = ["They agree a price by phone", "The farmer pays for bags and a truck", "The harvest leaves", "The farmer waits for the money"] as const;
+/** Why neither one goes first. */
+const FEARS = [
+  { who: "farmer", name: "Farmer", asks: "If I load first, will the money come?", words: "Bags and a truck are already paid for. All the farmer has is a promise." },
+  { who: "trader", name: "Trader", asks: "If I pay first, what will arrive?", words: "All the trader has is the farmer's word. A photo can be old, or show another field." },
+] as const;
 
-/** Each was read at its source. They are about farmers under contract, and the page says so. */
+/** Each was read at its source. */
 const PROOF = [
   { big: "67%", words: "of 904 contract farmers asked in Tanzania agreed that buyers paid late.", source: "Bank of Tanzania, 2014 survey", link: "https://www.bot.go.tz/Publications/Other/Working%20Papers%20Series/en/2020021122482959244.pdf" },
-  { big: "2 weeks", words: "is about how long most tomato farmers in Kano groups said they waited. Their contract said 48 hours. The company says it paid on time.", source: "University of Reading, 2021", link: "https://doi.org/10.48683/1926.00113470" },
-  { big: "1 year", words: "after the sale, a farmer in Andhra Pradesh said nine maize growers were still owed over 10 lakh rupees. The company denied a payment problem and said it would pay.", source: "PARI, 2018", link: "https://ruralindiaonline.org/article/we-are-slaves-to-the-company" },
+  { big: "Under 1%", words: "of over 2,000 answers from traders in Benin and Malawi relied on the seller to judge quality. The traders looked for themselves.", source: "Oxford and IFPRI, 1999 to 2000 survey", link: "https://doi.org/10.1596/1813-9450-2734" },
+  { big: "86%", words: "of Nigerian smallholders who sell crops use their local market. Only 14% use a regional one.", source: "CGAP national survey, 2017", link: "https://documents1.worldbank.org/curated/en/316661513583254475/pdf/122092-WP-PUBLIC-Working-Paper-Survey-Segmentation-of-Smallholders-Nigeria-Oct-2017.pdf" },
+  { big: "57.5%", words: "of 120 fruit and vegetable growers in Gboko, Benue, blamed lost produce on having no buyers.", source: "University of Agriculture, Makurdi, 2015", link: "https://issr-journals.org/xplore/ijisr/0019/001/IJISR-15-111-07.pdf" },
 ] as const;
 
 /** The whole sale. The colour shows whose part it is, and `by` says what does the work. */
 const SALE = [
-  { who: "farmer", title: "The farmer says the deal", by: "AI listens.", words: `One call from any phone, one sentence. AI turns it into five terms and Entrambi reads them back. Or dial ${CODE} for menus with no AI.` },
+  { who: "farmer", title: "The farmer says the deal", by: "AI listens.", words: `From the field, on any phone, in one sentence. AI turns it into five terms and Entrambi reads them back. Or dial ${CODE} for menus with no AI.` },
   { who: "trader", title: "The trader says it too", by: "Code compares.", words: "The trader fills in the same deal without seeing the farmer's. If one part is different, nothing can lock." },
-  { who: "trader", title: "The money locks", by: "Stellar holds.", words: "The full amount moves into a public contract, approved on the trader's own phone. The truck is still empty." },
+  { who: "trader", title: "The money locks", by: "Stellar holds.", words: "The full price in naira moves into a public contract. The trader approves it on their own phone. The truck is still empty." },
   { who: "farmer", title: "The farmer checks, then loads", by: "Stellar answers.", words: "The farmer asks again from any phone. The reply comes from the locked deal, so the farmer does not have to trust the trader's word." },
-  { who: "farmer", title: "The trader pays at the truck", by: "Stellar rings.", words: "Goods checked, money released. That release makes the farmer's phone ring. If nobody delivers, the money goes back to the trader." },
+  { who: "farmer", title: "The trader looks, then pays", by: "Stellar pays.", words: "The trader, or someone they trust, opens the bags first. Then one approval releases the money, and the farmer's phone rings. If nobody delivers, the money goes back." },
 ] as const;
 
 const TERMS = [["Produce", "maize"], ["How many", "10"], ["Sold by the", "bag"], ["Price for one", "50,000 naira"]] as const;
@@ -54,8 +58,8 @@ export function Home({ onEnter }: { onEnter(): void }) {
         <section className="hero">
           <div className="half-farmer" aria-hidden="true" />
           <motion.div className="pitch" initial={{ opacity: 0, y: 20 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: 0.6, ease: EASE }}>
-            <h1>Don't load until the money is locked.</h1>
-            <p>A trader in another town says, "Load it, I will send the money." With Entrambi, the farmer can check from any phone that the money is already locked for them.</p>
+            <h1>Sell to a buyer you have never met.</h1>
+            <p>The farmer knows the money is there before loading. The trader sees the goods before the farmer is paid. Stellar holds the money in between, where even Entrambi cannot touch it.</p>
             <a className="button main" href="/app" onClick={enter}>Try a sale<ArrowRight aria-hidden="true" /></a>
           </motion.div>
           <div className="hero-phone" aria-hidden="true">
@@ -64,10 +68,11 @@ export function Home({ onEnter }: { onEnter(): void }) {
         </section>
 
         <section className="risk" id="problem">
-          <Rise><h2>The harvest leaves first. The money comes later, if it comes.</h2></Rise>
-          <ol>{TODAY.map((t, i) => <motion.li key={t} initial={{ opacity: 0, y: 16 }} whileInView={{ opacity: 1, y: 0 }} viewport={{ once: true, margin: "0px 0px -10% 0px" }} transition={{ duration: 0.5, ease: EASE, delay: i * 0.08 }}>{t}</motion.li>)}</ol>
+          <Rise><h2>A buyer in another town is a stranger.</h2></Rise>
+          <div className="fears">{FEARS.map((f) => <Rise key={f.who} className={`fear ${f.who}`}><p>{f.name}</p><h3>{f.asks}</h3><p>{f.words}</p></Rise>)}</div>
+          <Rise><p className="so">So each one stays with the people and the market they already know.</p></Rise>
           <dl>{PROOF.map((p) => <div key={p.big}><dt>{p.big}</dt><dd>{p.words}</dd><dd><a href={p.link}>{p.source}</a></dd></div>)}</dl>
-          <p className="fine">These farmers sold to companies under contract. We found no survey of phone deals with traders, which is the sale Entrambi is built for.</p>
+          <p className="fine">These surveys cover different places, crops and years. In Nigeria, many farmers also said the local market pays best. We found no survey of phone deals between farmers and traders who have never met.</p>
         </section>
 
         <Sale />
@@ -84,7 +89,7 @@ export function Home({ onEnter }: { onEnter(): void }) {
             </article>
             <article className="job-stellar">
               <h3>Stellar holds</h3>
-              <p>The rule lives in a public contract that nobody can change. The money can only go to this farmer's bank number, or back to this trader after the deadline.</p>
+              <p>The rule lives in a public contract that nobody can change. The money can only go to this farmer's bank number, or back to this trader after the deadline. Both people deal in naira, and neither has to learn how Stellar works.</p>
               <ul>{TRIES.map((t) => <li key={t}><span>{t}</span><strong><X aria-hidden="true" />Refused</strong></li>)}</ul>
               <p>In the app, tell our server to try these. Each attempt is a real transaction, and Stellar refuses it.</p>
               <p className="fine">The farmer needs no wallet. The payment carries the farmer's number to a bank partner, which is simulated here.</p>
@@ -96,7 +101,7 @@ export function Home({ onEnter }: { onEnter(): void }) {
           <Rise><h2>Where it stands</h2></Rise>
           <dl>
             <div><dt>Working now</dt><dd>Deals, locks, releases and refunds on Stellar's public test network</dd><dd>The trader's app, and approval on your own device</dd><dd>The call and the dial menus, on the phone shown in the app</dd></div>
-            <div><dt>Still practice</dt><dd>The money is test naira and the bank is simulated</dd><dd>The dial code and the phone line are not connected to a phone network</dd><dd>In the app, the example sentence uses a saved AI answer</dd><dd>The contract has not been audited</dd></div>
+            <div><dt>Still practice</dt><dd>The money is test naira and the bank is simulated</dd><dd>The dial code and the phone line are not connected to a phone network</dd><dd>In the app, the example sentence uses a saved AI answer</dd><dd>There are no listings or photos. The two people find each other first, by phone or on a market site</dd><dd>The contract has not been audited</dd></div>
           </dl>
         </section>
 
@@ -115,7 +120,7 @@ function Sale() {
     <section className={`sale ${SALE[at]!.who}`} id="how" ref={ref}>
       <div className="pin">
         <div className="sale-words">
-          <h2>Both say the same deal. Then the money locks.</h2>
+          <h2><span>Farmer sees the money.</span> <span>Trader sees the goods.</span></h2>
           <ol>{SALE.map(({ title, by, words }, i) => <li key={title} className={i === at ? "on" : i < at ? "past" : ""}><h3>{title}</h3><div><p><strong>{by}</strong> {words}</p></div></li>)}</ol>
         </div>
         <div className="sale-phone" aria-hidden="true">
