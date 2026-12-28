@@ -117,6 +117,8 @@ sequenceDiagram
 
 **A basic phone gets the same protection.** In the farmer example, the seller describes the deal by voice or through a dial menu, and hears "The money is locked. You can load." The trader enters the deal separately, and code compares both versions before any money moves. `gpt-oss-120b` on Amazon Bedrock turns the farmer's sentence into deal terms. It never decides a match, a status or a payment.
 
+**It works on a real phone.** On 28 December 2026 we called our own mobile phone in Nigeria through Twilio. Our builder answered and described the sale out loud, and that call became [a deal on Stellar](https://stellar.expert/explorer/testnet/tx/8847fa6aa13393eba97c1a23e9c6c2b2f7573b260cfb1bc1af8e5174fc680143). We then played the trader in the app with a test key: [money locked](https://stellar.expert/explorer/testnet/tx/e3875ccd4d7a9ed4b6d7789b625dddf4f0b385f6f2790ddc0bf03580d81d5ca3), [our server refused](https://stellar.expert/explorer/testnet/tx/60abadbc3f0f3b0a3f1f6f3ac62f16c2a643abae0ac428bb083b67cfd5500f58), [farmer paid](https://stellar.expert/explorer/testnet/tx/05fe5749c7db533058afb50b8f164091381c2c0b8940368d29690a6d77ce3cc6). On a real call, Twilio turns speech into text and Bedrock reads it. Bedrock may keep flagged requests for up to 30 days.
+
 ## Stellar integration
 
 | Feature | What it does here | See it |
@@ -158,7 +160,7 @@ Everything above runs with no configuration. In the farmer example, the sentence
 
 ## Status
 
-Entrambi is a testnet release. The naira is a test token, the bank payout is simulated, and the farmer's phone runs on screen. Entrambi protects payments made through it, and cannot check an ordinary bank transfer. Passkeys have been tested with a simulated authenticator. The contract and Smart Account Kit have not been audited. Going live needs a licensed payment partner to hold naira and confirm each seller's payout account, API keys for businesses, a phone line, and an audit.
+Entrambi is a testnet release. The naira is a test token, the bank payout is simulated, and the farmer's phone on the public page is drawn on screen. The real phone line is a Twilio trial that calls only our own number, and a release does not ring it yet. Entrambi protects payments made through it, and cannot check an ordinary bank transfer. Passkeys have been tested with a simulated authenticator. The contract and Smart Account Kit have not been audited. Going live needs a licensed payment partner to hold naira and confirm each seller's payout account, API keys for businesses, a phone line, and an audit.
 
 ## License
 
