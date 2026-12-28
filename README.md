@@ -6,7 +6,7 @@
 
 A payment alert can be faked. With Entrambi, the buyer's money locks in a smart contract on Stellar, and the seller checks the lock before sending anything. It works for two people with a link, for a business through an API, and for a seller with a basic phone.
 
-**[See a fake payment fail](https://entrambi.kingizie.tech/shop)** · [Quick start](#quick-start) · [Plug it into your system](#plug-it-into-your-system) · [How it works](#how-it-works) · [Stellar integration](#stellar-integration)
+**[See a fake payment fail](https://entrambi.kingizie.tech/shop)** · [How to run](#how-to-run) · [Plug it into your system](#plug-it-into-your-system) · [How it works](#how-it-works) · [Stellar integration](#stellar-integration)
 
 ![An order in the demo shop: three fake alerts say it was paid, and the check on Stellar says no money is locked](docs/shop.png)
 
@@ -34,7 +34,7 @@ The buyer looks at the goods, releases the money, then takes them. The seller or
 
 Nobody can take locked money early, and that includes Entrambi. The contract has no admin and no upgrade function.
 
-## Quick start
+## How to run
 
 Requires [Node.js 24](https://nodejs.org) and pnpm 12. No API keys, accounts or wallet.
 
