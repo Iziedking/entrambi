@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { mkdtempSync, mkdirSync, writeFileSync } from "node:fs";
-import type { AddressInfo } from "node:net";
+import { connect, type AddressInfo } from "node:net";
 import { request } from "node:http";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -282,4 +282,18 @@ test("the buyer's steps need a payment link, a known step and a limited size", a
   assert.deepEqual(calls, [["wallet", LINK, wallet, me], ["ready", LINK, wallet, "t"], ["ask", LINK, "lock", wallet, me], ["approve", LINK, "release", wallet, "e", me], ["refund", LINK, me], ["steal", LINK, me]]);
   for (const page of ["/shop", "/new", `/pay/${LINK}`]) assert.equal((await fetch(url + page)).status, 200, page);
   assert.equal((await fetch(`${url}/pay/short`)).status, 404);
+});
+
+test("a quiet connection stays open, so a web front can use it again", { timeout: 15000 }, async (t) => {
+  const { url } = await serve(t), socket = connect(Number(new URL(url).port), "127.0.0.1");
+  t.after(() => socket.destroy());
+  let got = "", closed = false;
+  socket.on("data", (d) => { got += d; }).on("close", () => { closed = true; });
+  const ask = () => socket.write("HEAD / HTTP/1.1\r\nHost: x\r\n\r\n");
+  ask();
+  await new Promise((r) => setTimeout(r, 7500));
+  assert.equal(closed, false);
+  ask();
+  await new Promise((r) => setTimeout(r, 200));
+  assert.equal(got.match(/HTTP\/1\.1 200/g)?.length, 2);
 });

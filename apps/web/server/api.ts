@@ -264,7 +264,8 @@ export function api(o: Options): Server {
     createReadStream(full).pipe(res);
   };
 
-  return createServer((req, res) => {
+  // A web front such as Caddy uses a quiet connection again for up to two minutes. If we closed it first, that request would be lost.
+  return createServer({ keepAliveTimeout: 150_000 }, (req, res) => {
     let path: string;
     try { path = decodeURIComponent(new URL(req.url ?? "/", "http://local").pathname); } catch { path = "/api/bad"; }
     const isOpen = path.startsWith("/v1/");
