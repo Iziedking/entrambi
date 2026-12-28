@@ -30,7 +30,7 @@ export function Trader() {
       <header className="app-bar">
         {up ? <button type="button" className="icon" aria-label="Back" onClick={() => go(up)}><ChevronLeft aria-hidden="true" /></button> : <span />}
         <h1>{setup ? `Set up, ${setup === "approval" ? 1 : 2} of 2` : TITLE[screen]}</h1>
-        {setup ? <span /> : <button type="button" className="tag" onClick={() => go("about")}>Testnet</button>}
+        {setup ? <span /> : <button type="button" className="tag" onClick={() => go("about")}>Test mode</button>}
       </header>
       <div className="app-body" ref={body}>
         <AnimatePresence mode="wait" initial={false}>

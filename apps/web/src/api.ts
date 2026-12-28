@@ -1,6 +1,8 @@
 import type { Compared, Input, Reply, Terms } from "@entrambi/core";
+import type { PaymentView } from "../server/payments.ts";
 import type { Act, Side, View } from "../server/visit.ts";
 export type { Act, Compared, Reply, Side, Terms, View };
+export type Payment = PaymentView & { pay_url: string };
 
 /** Words from the server that can be shown as they are. */
 export class Problem extends Error {
@@ -33,3 +35,9 @@ export const dial = (visit: string, session: string, n: number, keys: string) =>
 export const find = (visit: string, number: string) => send<{ number: string }>("/api/trader", visit, { do: "find", number });
 export const say = (visit: string, number: string, deal: Terms) => send<{ found: Compared; view: View }>("/api/trader", visit, { do: "say", number, deal });
 export const bank = (visit: string, account: string, link: boolean) => send<{ name: string; view: View }>("/api/bank", visit, { account, link });
+
+/** The public API, used here exactly as any other website would use it. */
+export const createPayment = (request: { amount: number; for: string; deliver_by?: string }) => send<Payment>("/v1/payments", undefined, request);
+export const checkPayment = (id: string) => send<Payment>(`/v1/payments/${id}`);
+/** The buyer's own steps. */
+export const payStep = <T>(id: string, body: Record<string, unknown>) => send<T>(`/api/pay/${id}`, undefined, body);

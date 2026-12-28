@@ -21,8 +21,6 @@
 .side-title { min-height: 28px; display: flex; align-items: center; gap: 0.5rem; }
 .side-title strong { font: 600 1.125rem/1 var(--display); }
 .side.trader .side-title span { color: var(--on-leaf); }
-.side-title em { font-style: normal; font-size: 0.875rem; font-weight: 600; padding: 0.25rem 0.625rem; border-radius: 8px; background: var(--ink); color: #fff; }
-.side.trader .side-title em { background: var(--maize); color: var(--ink); }
 
 /* The farmer's basic phone. */
 .handset { width: 288px; padding: 20px 20px 24px; border-radius: 36px 36px 48px 48px; background: #1b2a25; box-shadow: inset 0 0 0 2px #2c3f38, 0 24px 48px -16px rgb(80 52 0 / 0.45); display: grid; gap: 14px; }
@@ -54,7 +52,7 @@
 .coach .button { width: 100%; }
 .coach .two { grid-template-columns: 1fr 1fr; }
 .coach .two .button { padding-inline: 0.75rem; text-wrap: balance; }
-.coach .button:not(.main) { background: transparent; border-color: rgb(16 36 30 / 0.3); }
+.coach .button:not(.main, .plain) { background: transparent; border-color: rgb(16 36 30 / 0.3); }
 .real { width: 100%; max-width: 22rem; padding: 1rem; border-radius: 14px; background: var(--maize-pale); font-size: 0.9375rem; display: grid; gap: 0.375rem; }
 .real ol { padding-left: 1.25rem; list-style: decimal; }
 .real input { width: 100%; min-height: 44px; padding: 0 0.75rem; border-radius: 10px; border: 1px solid var(--edge); background: #fff; }
@@ -236,12 +234,13 @@
   .side.farmer { padding: 0 16px; gap: 8px; justify-content: safe center; overflow: auto; }
   .side.trader { padding: 0; color: var(--ink); }
   .side.trader .side-title { display: none; }
-  .side-title em { display: none; }
   .app { max-width: none; height: 100%; border-radius: 0; box-shadow: none; }
   .screen { width: 100%; max-width: 34rem; margin-inline: auto; }
   /* The next step stays in reach, as it does in the trader's app. */
   .coach { position: sticky; z-index: 1; bottom: 0; min-height: 0; margin-top: auto; padding: 8px 0 10px; background: var(--maize); }
   .coach .button { min-height: 48px; }
+  .coach .first { grid-template-columns: 1fr 1fr; }
+  .coach .first .button { padding-inline: 0.5rem; }
   .coach p:has(~ .button) { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
 }
 @media (max-width: 60rem) and (max-height: 740px) {

@@ -21,19 +21,19 @@ function reason(part: number, using: "call" | "dial" | null): [string, string] {
   switch (part) {
     case 0: return using === "call" ? ["AI listens.", "It turns the farmer's sentence into five terms. It decides nothing."]
       : using === "dial" ? ["No AI here.", "The farmer picks each part from short menus."]
-      : ["The risk.", "The buyer is a stranger. \u201cLoad it, I will send the money.\u201d"];
-    case 1: return ["Code compares.", "The trader gives their own version. One difference, and nothing can lock."];
-    case 2: return ["Stellar locks.", "The full amount goes into a public contract before the truck is loaded."];
-    case 3: return ["Stellar answers.", "Any phone can ask. The reply is read from the locked deal."];
-    case 4: return ["Stellar holds.", "Goods first, then payment. Even we cannot take it."];
-    default: return ["Paid.", "The farmer needed no app, no wallet and no internet."];
+      : ["Start with the farmer.", "Play the call. AI turns one sentence into the five parts of a deal."];
+    case 1: return ["Now the trader.", "Enter the number and your own version. Code compares the two, and one difference stops the sale."];
+    case 2: return ["Lock the money.", "Stellar holds the full amount in a public contract before the truck is loaded."];
+    case 3: return ["Back to the farmer.", "Check before loading. Any phone can ask, and the answer comes from Stellar."];
+    case 4: return ["Release the payment.", "The trader sees the goods first. Until then Stellar holds the money, and even we cannot take it."];
+    default: return ["Sale complete.", "The farmer needed no app, no wallet and no internet."];
   }
 }
 
 export function Guide({ shown }: { shown: Side }) {
   const { view, part, using, goTo } = useApp(), small = useSmall(), [lead, words] = reason(part, using), turn = turnOf(part);
   const link: [string, () => void] | null = small && shown === "trader" && turn === "farmer" && part < 5 ? ["Go to the farmer", () => goTo("farmer")]
-    : part === 4 ? ["Make our server try", () => { go("protect"); goTo("trader"); }]
+    : part === 4 ? ["Run the attack", () => { go("protect"); goTo("trader"); }]
     : part === 5 && view.log.length > 0 ? ["See the record", () => { go("money"); goTo("trader"); }] : null;
   return (
     <section className="guide" aria-label="Where this sale is">

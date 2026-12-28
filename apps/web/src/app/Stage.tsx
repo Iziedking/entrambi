@@ -101,7 +101,7 @@ export function Stage({ onLoading }: { onLoading(now: Loading): void }) {
 function Half({ side, title, words, next, children }: { side: Side; title: string; words: string; next: boolean; children: ReactNode }) {
   return (
     <section className={`side ${side}${next ? " next" : ""}`} aria-label={title}>
-      <p className="side-title"><strong>{title}</strong> <span>{words}</span>{next && <em>Next step</em>}</p>
+      <p className="side-title"><strong>{title}</strong> <span>{words}</span></p>
       {children}
     </section>
   );

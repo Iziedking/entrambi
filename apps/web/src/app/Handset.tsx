@@ -166,14 +166,14 @@ export function Handset() {
 
       <div className="coach">
         <AnimatePresence mode="wait" initial={false}>
-          <motion.div key={ringing ? "ring" : `${mode}${over}${auto ?? ""}${deal?.phase ?? ""}${choices[0]?.label ?? ""}${suggestion ?? ""}`} initial={{ opacity: 0, y: 8 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0 }} transition={{ duration: 0.22, ease: EASE }} className={(auto === null && choices.length > 1) || (mode === "idle" && !deal) ? "two" : undefined}>
+          <motion.div key={ringing ? "ring" : `${mode}${over}${auto ?? ""}${deal?.phase ?? ""}${choices[0]?.label ?? ""}${suggestion ?? ""}`} initial={{ opacity: 0, y: 8 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0 }} transition={{ duration: 0.22, ease: EASE }} className={auto === null && choices.length > 1 ? "two" : mode === "idle" && !deal ? "first" : undefined}>
             {ringing ? <p>Released on Stellar, so Entrambi calls.</p>
               : auto === "speak" ? <><p role="status">{call.mine.length > 12 ? "The farmer checks each part." : "The farmer calls Entrambi."}</p><button type="button" className="button" onClick={() => setAuto(null)}>Answer for the farmer</button></>
               : auto ? <p role="status">{auto === "sell" ? "The farmer is dialling." : "The farmer checks before loading."}</p>
               : suggestion ? <button type="button" className="button main" onClick={() => line.send(suggestion)}>Type {suggestion}</button>
               : choices.length > 0 ? choices.map((c, i) => <button type="button" key={c.label} className={`button${i === 0 ? " main" : ""}`} onClick={c.run}>{c.label}</button>)
               : mode !== "idle" && !over ? <p role="status">One moment.</p>
-              : !deal ? <><button type="button" className="button main" disabled={!view.ready} onClick={play}>Play the farmer's call</button><button type="button" className="button" disabled={!view.ready} onClick={() => { home(); setAuto("sell"); }}>Watch the farmer dial</button></>
+              : !deal ? <><button type="button" className="button main" disabled={!view.ready} onClick={play}>Play the farmer's call</button><button type="button" className="button plain" disabled={!view.ready} onClick={() => { home(); setAuto("sell"); }}>Watch the farmer dial</button></>
               : number && !deal.matched && heard ? <><p>The two versions are different.</p><button type="button" className="button main" onClick={() => app.goTo("trader")}>Go to the trader's app</button></>
               : number && !deal.matched ? <><p>The trader needs this number.</p><button type="button" className="button main" onClick={() => app.open(number)}>Give {spaced(number)} to the trader</button></>
               : locked && checked !== deal.number ? <><p>The trader has locked the money.</p><button type="button" className="button main" onClick={() => { home(); setAuto("check"); }}>Dial to check before loading</button></>
