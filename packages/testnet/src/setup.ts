@@ -18,9 +18,13 @@ export async function classic(net: Network, who: Keypair, ops: ClassicOp[], othe
 
 export async function accounts<N extends string>(net: Network, names: readonly N[]): Promise<Record<N, Keypair>> {
   const made = await Promise.all(names.map(async (n) => {
-    const key = Keypair.random();
-    await net.server.fundAddress(key.publicKey());
-    return [n, key] as const;
+    for (let tries = 1; ; tries++) {
+      const key = Keypair.random(); // the faucet refuses an account it already filled
+      try {
+        await net.server.fundAddress(key.publicKey());
+        return [n, key] as const;
+      } catch (e) { if (tries >= 4) throw e; }
+    }
   }));
   return Object.fromEntries(made) as Record<N, Keypair>;
 }

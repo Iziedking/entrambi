@@ -6,7 +6,8 @@ import test from "node:test";
 import { Account, Address, Asset, Keypair, Operation, StrKey, TransactionBuilder, xdr, type Transaction } from "@stellar/stellar-sdk";
 import { callFor, type Ask } from "@entrambi/core/approve";
 import { MARGIN_SECONDS } from "@entrambi/core/status";
-import { NoAnswer, V } from "@entrambi/core/stellar";
+import { NoAnswer, V, type Network } from "@entrambi/core/stellar";
+import { accounts } from "@entrambi/testnet";
 import { FakeChain } from "../../../packages/core/test/fake.ts";
 import type { Ground } from "../server/ground.ts";
 import { HOURLY, Missing, Payments, requestTerms } from "../server/payments.ts";
@@ -220,4 +221,15 @@ test("our server is seen trying to steal, a limited number of times, and only fr
   await payments.steal(id, "a");
   await new Promise((r) => setTimeout(r, 20));
   await assert.rejects(payments.steal(id, "a"), sorry(/enough times/));
+});
+
+test("a slow faucet is asked again for a new test account", async () => {
+  const asked: string[] = [];
+  const net = (slow: number) => ({ server: { fundAddress: async (who: string) => { asked.push(who); if (asked.length <= slow) throw new Error("timeout of 10000ms exceeded"); } } }) as unknown as Network;
+  const { payer } = await accounts(net(2), ["payer"]);
+  assert.equal(new Set(asked).size, 3); // never the same account twice
+  assert.equal(payer.publicKey(), asked[2]);
+  asked.length = 0;
+  await assert.rejects(accounts(net(99), ["payer"]), /timeout/);
+  assert.equal(asked.length, 4);
 });
