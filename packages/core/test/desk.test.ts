@@ -193,3 +193,11 @@ test("a release that cannot be confirmed yet rings later", async () => {
   await report(["e1"], "c1");
   assert.equal(rings.length, 1);
 });
+
+test("a deal keeps its money and its seller, also after a restart", async () => {
+  const path = join(mkdtempSync(join(tmpdir(), "entrambi-money-")), "deals.json"), { desk, chain } = setUp(path), payout = "GSELLER";
+  await desk.openDeal(terms, "0000000101", undefined, { currency: "USDC", payout });
+  assert.equal(chain.deals[0]!.payout, payout);
+  const [kept] = new Store(path).state.deals;
+  assert.deepEqual([kept!.currency, kept!.payout], ["USDC", payout]);
+});

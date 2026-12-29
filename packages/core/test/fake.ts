@@ -17,11 +17,11 @@ export class FakeChain implements Chain {
   opened = 0;
   slow: Promise<void> | null = null;
   down = false;
-  async open(d: { payoutId: bigint; amount: bigint; termsHash: Uint8Array; refundAfter: number }) {
+  async open(d: { payoutId: bigint; amount: bigint; termsHash: Uint8Array; refundAfter: number; payout?: string }) {
     this.opened += 1;
     await this.slow;
     if (this.down) throw new Error("down");
-    this.deals.push({ state: 0, refund_after: BigInt(d.refundAfter), amount: d.amount, buyer: null, payout: "G", payout_id: d.payoutId, terms_hash: d.termsHash });
+    this.deals.push({ state: 0, refund_after: BigInt(d.refundAfter), amount: d.amount, buyer: null, payout: d.payout ?? "G", payout_id: d.payoutId, terms_hash: d.termsHash });
     return { id: String(this.deals.length), ledger: ++this.ledger };
   }
   async nameBuyer(id: string, wallet: string) {

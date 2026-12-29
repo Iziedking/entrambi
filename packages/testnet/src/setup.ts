@@ -55,6 +55,23 @@ export function deploy(net: Network, wasmHash: string, token: string, line: stri
 export const giveTestNaira = (net: Network, o: { payer: Keypair; issuer: Keypair; token: string; to: string; amount: bigint }): Promise<Done> =>
   net.invoke(o.token, "transfer", [V.addr(o.issuer.publicKey()), V.addr(o.to), V.i128(o.amount)], o.payer, [o.issuer]);
 
+/** The most test XLM we give for one test USDC. The usual price is under one. */
+const MOST_XLM_EACH = 20;
+/**
+ * Real test USDC for any wallet. `till` pays with free test XLM, on the test
+ * network's own exchange, because only Circle can issue USDC.
+ */
+export const buyUsdc = (o: { usdc: Asset; to: string; amount: string; till: string }) => Operation.pathPaymentStrictReceive({
+  source: o.till, sendAsset: Asset.native(), sendMax: String(Number(o.amount) * MOST_XLM_EACH), destination: o.to, destAsset: o.usdc, destAmount: o.amount, path: [],
+});
+
+/** Moves a new account's free test XLM into `till`. */
+export async function refill(net: Network, till: string) {
+  const { more } = await accounts(net, ["more"]);
+  const { ok } = await classic(net, more, [Operation.accountMerge({ destination: till })]);
+  if (!ok) throw new Error("could not refill the test XLM");
+}
+
 /**
  * A new wallet with test naira and no XLM at all. The payer covers the small
  * reserve that Stellar asks for each account.

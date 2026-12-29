@@ -18,7 +18,7 @@ const invocation = (c: Call): xdr.SorobanAuthorizedInvocation => new xdr.Soroban
   })),
   subInvocations: c.inside.map(invocation),
 });
-const known = { step: ask.step, passphrase: ask.passphrase, wallet: ask.wallet, code: "aa", published: "aa" };
+const known = { step: ask.step, passphrase: ask.passphrase, wallet: ask.wallet, code: "aa", published: "aa", currency: "NGN", usdc: contract(5) } as const;
 const entry = (c: Call, wallet = ask.wallet, last = 0) => new xdr.SorobanAuthorizationEntry({
   credentials: xdr.SorobanCredentials.sorobanCredentialsAddress(new xdr.SorobanAddressCredentials({
     address: Address.fromString(wallet).toScAddress(), nonce: 1n, signatureExpirationLedger: last, signature: xdr.ScVal.scvVoid(),
@@ -68,6 +68,13 @@ test("a refund date that does not follow from the delivery date is refused", () 
     assert.equal(approvalProblem(entry(callFor(later)), later), null);
     assert.equal(askProblem(later, known), "the refund date does not fit the delivery date");
   }
+});
+
+test("naira on the page can never become USDC in the approval, or the other way round", () => {
+  const usdc: Ask = { ...ask, token: known.usdc };
+  assert.equal(askProblem(usdc, { ...known, currency: "USDC" }), null);
+  assert.equal(askProblem(usdc, known), "it moves another kind of money");
+  assert.equal(askProblem(ask, { ...known, currency: "USDC" }), "it moves another kind of money");
 });
 
 test("another step, network or wallet is refused", () => {

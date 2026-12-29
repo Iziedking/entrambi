@@ -76,6 +76,10 @@ export interface Known {
   code: string | null;
   /** The code we published. */
   published: string;
+  /** The money that the page shows. */
+  currency: "NGN" | "USDC";
+  /** The token contract of USDC. */
+  usdc: string;
 }
 
 /** Why the request itself must be refused, even when the approval matches it, or null if it is fine. */
@@ -83,6 +87,8 @@ export function askProblem(ask: Ask, known: Known): string | null {
   if (ask.step !== known.step || ask.passphrase !== known.passphrase) return "it is for another step";
   if (ask.wallet !== known.wallet) return "it is for another wallet";
   if (known.code !== known.published) return "the contract does not run the code we published";
+  // A price of 45,000 naira must never become 45,000 USDC.
+  if ((ask.token === known.usdc) !== (known.currency === "USDC")) return "it moves another kind of money";
   if (ask.refundAfter !== refundAfter(ask.terms.deliverBy)) return "the refund date does not fit the delivery date";
   return null;
 }

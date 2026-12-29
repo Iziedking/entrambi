@@ -23,6 +23,10 @@ export interface DealRecord {
   pages?: PageCode[];
   /** Set before the farmer's phone rings, so it rings at most once. */
   rang?: boolean;
+  /** Missing means test naira. */
+  currency?: "USDC";
+  /** The seller's own Stellar account. Missing means our practice account. */
+  payout?: string;
 }
 export interface State { deals: DealRecord[]; cursor?: string; seen: string[]; bank: BankState }
 

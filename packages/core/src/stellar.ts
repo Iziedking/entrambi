@@ -245,14 +245,14 @@ export class StellarChain implements Chain {
    * One at a time. The contract hands out the next number, and a transaction
    * must say beforehand which record it writes, so two at once would clash.
    */
-  open(d: { payoutId: bigint; amount: bigint; termsHash: Uint8Array; refundAfter: number }) {
+  open(d: { payoutId: bigint; amount: bigint; termsHash: Uint8Array; refundAfter: number; payout?: string }) {
     const mine = this.#opening.then(() => this.#open(d));
     this.#opening = mine.catch(() => {});
     return mine;
   }
 
-  async #open(d: { payoutId: bigint; amount: bigint; termsHash: Uint8Array; refundAfter: number }) {
-    const args = [V.addr(this.payout), V.u64(d.payoutId), V.i128(d.amount), V.bytes(d.termsHash), V.u64(d.refundAfter)];
+  async #open(d: { payoutId: bigint; amount: bigint; termsHash: Uint8Array; refundAfter: number; payout?: string }) {
+    const args = [V.addr(d.payout ?? this.payout), V.u64(d.payoutId), V.i128(d.amount), V.bytes(d.termsHash), V.u64(d.refundAfter)];
     const done = await this.net.invoke(this.contractId, "open", args, this.payer(), [this.#line]);
     return { id: String(done.value), ledger: done.ledger, hash: done.hash };
   }

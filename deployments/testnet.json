@@ -6,5 +6,17 @@
     "code": "tNGN",
     "contractId": "CCSFGGUBBBFQDGMHIDJOU7Z7MSQ46BMENUKDJB2X225NWPWNY2JJB4I7",
     "value": "none, test naira"
+  },
+  "usdc": {
+    "code": "USDC",
+    "issuer": "GBBD47IF6LWK7P7MDEVSCWR7DPUWV3NY3DTQEVFL4NAT4AQH3ZLLFLA5",
+    "contractId": "CBIELTK6YBZJU5UP2WWQEUCYKLPU6AUNZ2BQ4WWFEIE3USCIHMXQDAMA",
+    "value": "none, Circle's test USDC"
+  },
+  "cctp": {
+    "domain": 27,
+    "forwarder": "CA66Q2WFBND6V4UEB7RD4SAXSVIWMD6RA4X3U32ELVFGXV5PJK4T4VSZ",
+    "messenger": "CDNG7HXAPBWICI2E3AUBP3YZWZELJLYSB6F5CC7WLDTLTHVM74SLRTHP",
+    "owner": "Circle"
   }
 }

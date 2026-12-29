@@ -7,6 +7,7 @@
   "exports": {
     ".": "./src/index.ts",
     "./approve": "./src/approve.ts",
+    "./cctp": "./src/cctp.ts",
     "./status": "./src/status.ts",
     "./stellar": "./src/stellar.ts"
   },

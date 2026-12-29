@@ -10,7 +10,8 @@ import type { DealRecord, PageCode, Store } from "./store.ts";
 export interface Chain {
   readonly passphrase: string;
   readonly contractId: string;
-  open(d: { payoutId: bigint; amount: bigint; termsHash: Uint8Array; refundAfter: number }): Promise<{ id: string; ledger: number }>;
+  /** `payout` is the account that a release pays. Without it, our practice account. */
+  open(d: { payoutId: bigint; amount: bigint; termsHash: Uint8Array; refundAfter: number; payout?: string }): Promise<{ id: string; ledger: number }>;
   nameBuyer(id: string, wallet: string): Promise<{ ledger: number }>;
   /** Must fail if the answer comes from a ledger older than `minLedger`. */
   readDeal(id: string, minLedger: number): Promise<{ deal: OnChain; ledger: number; now: number }>;
@@ -55,15 +56,15 @@ export class Desk {
   }
 
   /** Records the farmer's version on Stellar. Moves no money. */
-  async openDeal(terms: Terms, account: string, deadline = refundAfter(terms.deliverBy)): Promise<DealRecord> {
+  async openDeal(terms: Terms, account: string, deadline = refundAfter(terms.deliverBy), money: Pick<DealRecord, "currency" | "payout"> = {}): Promise<DealRecord> {
     const { passphrase, contractId } = this.chain;
     const salt = Uint8Array.from(randomBytes(32));
     const payoutId = this.bank.reserve(account);
     const hash = termsHash({ passphrase, contractId, terms, salt });
-    const { id, ledger } = await this.chain.open({ payoutId, amount: amountOf(terms), termsHash: hash, refundAfter: deadline });
+    const { id, ledger } = await this.chain.open({ payoutId, amount: amountOf(terms), termsHash: hash, refundAfter: deadline, ...(money.payout ? { payout: money.payout } : {}) });
     let number: string;
     do number = String(randomInt(100_000, 1_000_000)); while (this.store.byNumber(number));
-    const deal: DealRecord = { number, id, terms, salt: Buffer.from(salt).toString("hex"), payoutId: String(payoutId), refundAfter: deadline, lastLedger: ledger };
+    const deal: DealRecord = { number, id, terms, salt: Buffer.from(salt).toString("hex"), payoutId: String(payoutId), refundAfter: deadline, lastLedger: ledger, ...money };
     this.store.add(deal);
     return deal;
   }
