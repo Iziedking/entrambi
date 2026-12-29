@@ -11,7 +11,7 @@ Entrambi secures a payment between two people who have no reason to trust each o
 - **A farmer with no internet** makes the deal in a phone call and links a bank account on the same call.
 - **A buyer who already uses crypto** pays in USDC from Stellar or from another chain, and everything settles on Stellar.
 
-**[See a fake payment fail](https://entrambi.kingizie.tech/shop)** · [How to run](#how-to-run) · [Pay from another chain](#pay-from-another-chain) · [Plug it into your system](#plug-it-into-your-system) · [Stellar integration](#stellar-integration)
+**[See a fake payment fail](https://entrambi.kingizie.tech/shop)** · [Watch the demo (2:24)](https://youtu.be/KJM2VGcP0lI) · [How to run](#how-to-run) · [Pay from another chain](#pay-from-another-chain) · [Plug it into your system](#plug-it-into-your-system) · [Stellar integration](#stellar-integration)
 
 ![An order in the demo shop: a fake alert says it was paid, and the check on Stellar says no money is locked](docs/shop.png)
 
