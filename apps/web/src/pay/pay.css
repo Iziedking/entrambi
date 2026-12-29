@@ -25,6 +25,12 @@
 .shop-main { padding: clamp(1.5rem, 3vw, 2.5rem) clamp(1.25rem, 4vw, 3rem) clamp(3rem, 6vw, 5rem); max-width: 84rem; margin: 0 auto; display: grid; gap: 1.5rem; }
 .shop-head { display: grid; gap: 0.25rem; }
 .shop-head h1 { font-size: 1.75rem; }
+.shop-money, .choice { display: flex; flex-wrap: wrap; gap: 0.5rem; }
+.shop-money { margin-top: 0.5rem; }
+.shop-money a, .choice label { min-height: 44px; padding: 0 1rem; display: inline-flex; align-items: center; gap: 0.5rem; border: 1px solid var(--edge); border-radius: 10px; background: var(--paper); font-weight: 600; text-decoration: none; cursor: pointer; }
+.shop-money a[aria-current], .choice label:has(:checked) { border-color: var(--leaf); background: var(--leaf-pale); }
+.choice label:has(:focus-visible) { outline: 3px solid var(--maize-deep); outline-offset: 2px; }
+.split-do .choice input { accent-color: var(--leaf); width: 18px; height: 18px; min-height: 0; }
 .shop-head p { color: var(--quiet); }
 .shop-grid { display: grid; grid-template-columns: minmax(0, 1fr) 24rem; align-items: start; gap: 1.5rem; }
 .order { padding: 1.75rem; border-radius: 20px; background: var(--paper); border: 1px solid var(--edge); display: grid; gap: 1.5rem; }
@@ -112,13 +118,21 @@
 .split-do .field { display: grid; gap: 8px; }
 .split-do label { font-weight: 600; }
 .split-do input { width: 100%; min-height: 56px; padding: 0 16px; border-radius: 14px; border: 1.5px solid rgb(16 36 30 / 0.45); background: var(--paper); font: 500 1.1875rem/1.2 var(--display); }
+.split-do .choice { display: flex; border: 0; padding: 0; margin: 0; }
+.choice legend { margin-bottom: 8px; font-weight: 600; }
 .money-in { position: relative; }
 .money-in span { position: absolute; left: 16px; top: 0; font: 600 1.1875rem/56px var(--display); }
 .money-in input { padding-left: 38px; font-variant-numeric: tabular-nums; }
 .pay-what { display: grid; gap: 0.5rem; }
+/* A finger-sized target that does not move the text around it. */
+.split-do .fine a { display: inline-block; padding: 13px 0; margin: -13px 0; }
 .pay-what h1 { font-size: clamp(1.5rem, 2.4vw, 2rem); letter-spacing: -0.03em; overflow-wrap: anywhere; }
 .pay-what .order-sum { font-size: 1.75rem; }
 .pay-act, .pay-share { display: grid; gap: 1rem; }
+.abroad { display: grid; gap: 0.75rem; }
+.abroad-own { display: grid; grid-template-columns: 1fr auto; gap: 0.5rem; padding-top: 0.75rem; border-top: 1px solid var(--edge); }
+.abroad-own label { grid-column: 1 / -1; font-weight: 600; }
+.abroad-own select { min-height: 48px; padding: 0 0.75rem; border: 1px solid var(--edge); border-radius: 10px; background: #fff; color: var(--ink); font: inherit; }
 .pay-share input { font-size: 1rem; }
 .pay-source { min-height: 44px; display: inline-flex; align-items: center; font-size: 0.9375rem; }
 .pay-none { padding: 3rem 1.25rem; display: grid; align-content: center; justify-items: center; gap: 1.25rem; text-align: center; }
@@ -178,6 +192,9 @@
   .split-say .check svg { width: 28px; height: 28px; }
   .split-say .check-title { font-size: 1.75rem; }
   .split-say .check p:last-child { grid-column: 1 / -1; font-size: 1rem; }
-  .split-do { padding: 1.25rem; border-radius: 16px; gap: 1rem; }
+  .split-do { padding: 1.125rem 1.25rem; border-radius: 16px; gap: 0.875rem; }
+  .pay-what { gap: 0.25rem; }
+  .pay-what h1 { font-size: 1.375rem; }
+  .pay-what .order-sum { font-size: 1.5rem; }
   .pay-act, .pay-share { gap: 0.75rem; }
 }

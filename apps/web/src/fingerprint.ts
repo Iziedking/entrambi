@@ -52,7 +52,7 @@ export async function prepare(visit: string, step: Step, code = ""): Promise<Rea
   if (!mine) throw new Problem("This device has no fingerprint wallet for this demo.");
   const got = await fingerprint<{ ask: Ask; entry: string }>(visit, { do: "ask", step, code });
   const entry = xdr.SorobanAuthorizationEntry.fromXdr(got.entry, "base64"), ask = got.ask;
-  const known = { step, passphrase: TESTNET.passphrase, wallet: mine.contractId, code: await net.codeOf(ask.contractId), published: testnet.wasmHash };
+  const known = { step, passphrase: TESTNET.passphrase, wallet: mine.contractId, code: await net.codeOf(ask.contractId), published: testnet.wasmHash, currency: "NGN", usdc: testnet.usdc.contractId } as const;
   const wrong = askProblem(ask, known) ?? approvalProblem(entry, ask) ?? (step === "release" && mine.locked !== same(ask) ? "it is not the deal this device locked" : null);
   if (wrong) throw new Problem(`We refused our server's request: ${wrong}. Nothing was approved.`);
   // A public server can be a few seconds behind, so a new wallet is looked up more than once.

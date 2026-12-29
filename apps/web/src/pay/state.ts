@@ -1,8 +1,13 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { MARGIN_SECONDS } from "@entrambi/core/status";
+import type { ChainName } from "@entrambi/core/cctp";
 import { checkPayment, Problem, type Payment } from "../api.ts";
 
-export const naira = (n: number) => `₦${n.toLocaleString("en")}`;
+export const price = ({ amount, currency }: Pick<Payment, "amount" | "currency">) => (currency === "USDC" ? `${amount.toLocaleString("en")} USDC` : `₦${amount.toLocaleString("en")}`);
+export const short = (address: string) => `${address.slice(0, 4)}…${address.slice(-4)}`;
+/** Stellar's wallet is an extension for computers, so a phone is not offered it. */
+export const canUseOwnWallet = (p: Payment) => p.currency === "USDC" && matchMedia("(pointer: fine)").matches;
+export const WALLET_LINK = "https://chromewebstore.google.com/detail/freighter/bcacfldlkkdogcmkkibnjlakofdplcbk";
 export const sayDay = (day: string) => new Intl.DateTimeFormat("en-GB", { timeZone: "UTC", weekday: "long", day: "numeric", month: "long" }).format(new Date(`${day}T00:00:00Z`)).replace(",", "");
 /** The last day before the buyer can take the money back. */
 export const lastDay = (p: Payment) => sayDay(new Date(Date.parse(p.refund_after) + 3600_000 - 1000).toISOString().slice(0, 10));
@@ -17,6 +22,14 @@ export const isMine = (id: string) => own().includes(id);
 export const keepAsMine = (id: string) => localStorage.setItem(OWN, JSON.stringify([...own(), id].slice(-50)));
 /** This browser holds the key that locked the money. */
 export const lockedHere = (id: string) => localStorage.getItem(LOCKED + id) !== null;
+
+/** A payment that left another chain, kept until its money is locked on Stellar. */
+export interface Trip { chain: ChainName; hash: string }
+const TRIP = "entrambi-trip:";
+export const tripOf = (id: string) => JSON.parse(localStorage.getItem(TRIP + id) ?? "null") as Trip | null;
+export const keepTrip = (id: string, trip: Trip | null) => (trip ? localStorage.setItem(TRIP + id, JSON.stringify(trip)) : localStorage.removeItem(TRIP + id));
+/** Where a release sends the money, in the seller's own words. */
+export const payee = ({ bank, pay_to }: Payment) => (bank ? `${bank.name}, bank account ending ${bank.ending}` : `the seller's Stellar account ${short(pay_to)}`);
 
 /** One payment, asked for again every few seconds while the page is open. */
 export function usePayment(id: string | undefined, first?: Payment) {
@@ -39,11 +52,11 @@ export function usePayment(id: string | undefined, first?: Payment) {
     const timer = setInterval(look, EVERY);
     return () => { on = false; clearInterval(timer); };
   }, [id, take]);
-  const run = useCallback(async (say: string, work: () => Promise<Payment | void>) => {
+  const run = useCallback(async (say: string, work: (tell: (now: string) => void) => Promise<Payment | void>) => {
     setBusy(say);
     setProblem(null);
     try {
-      const p = await work();
+      const p = await work(setBusy);
       if (p) take(p, ++turn.current);
       return true;
     } catch (e) { setProblem(words(e)); return false; } finally { setBusy(null); }

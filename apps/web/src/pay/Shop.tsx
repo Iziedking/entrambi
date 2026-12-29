@@ -5,11 +5,15 @@ import { checkPayment, createPayment, payStep, type Payment } from "../api.ts";
 import { EASE } from "../app/state.ts";
 import type { Loading } from "../Gate.tsx";
 import { SiteFoot, SiteTop } from "../Site.tsx";
+import { Abroad } from "./Abroad.tsx";
 import { Check, Proof } from "./Check.tsx";
-import { naira, sayDay, tooOld, usePayment, words } from "./state.ts";
+import { canUseOwnWallet, price, sayDay, tooOld, tripOf, usePayment, words } from "./state.ts";
 import "./pay.css";
 
-const ORDER = { for: "Running shoes, size 42", amount: 45_000 }, NUMBER = "1042", SAVED = "shop-payment", TRIES = 4, MOST_ALERTS = 4;
+/** The same order, priced in either test money. */
+const IN_USDC = new URLSearchParams(location.search).get("pay") === "usdc";
+const ORDER = { for: "Running shoes, size 42", ...(IN_USDC ? { amount: 18, currency: "USDC" as const } : { amount: 27_000 }) };
+const NUMBER = "1042", SAVED = IN_USDC ? "shop-payment-usdc" : "shop-payment", TRIES = 4, MOST_ALERTS = 4;
 const STEPS = ["Alert", "Check", "Pay", "Attack", "Release"];
 /** The order's state, in a shop's own words. */
 const CHIP: Record<Payment["status"], [string, string]> = { waiting: ["Not paid", "bad"], locked: ["Payment locked", "held"], paid: ["Paid", "good"], returned: ["Money returned", "bad"], unknown: ["Cannot check now", ""] };
@@ -20,7 +24,7 @@ const device = () => import("./device.ts");
 export function Shop({ onLoading }: { onLoading(now: Loading): void }) {
   const [id, setId] = useState<string>(), [broken, setBroken] = useState<string | null>(null);
   const { payment, setPayment, problem, busy, run } = usePayment(id);
-  const [alerts, setAlerts] = useState(0), [asked, setAsked] = useState(false), [fooled, setFooled] = useState(false), [stealing, setStealing] = useState(false);
+  const [alerts, setAlerts] = useState(0), [asked, setAsked] = useState(false), [fooled, setFooled] = useState(false), [stealing, setStealing] = useState(false), [abroad, setAbroad] = useState(false);
 
   const [slow, setSlow] = useState(false);
   const begin = useCallback(async () => {
@@ -34,7 +38,7 @@ export function Shop({ onLoading }: { onLoading(now: Loading): void }) {
       if (p.status !== "waiting" && p.status !== "unknown") { setAlerts(1); setAsked(true); }
       setPayment(p);
       setId(p.id);
-      if (p.status === "waiting") void device().then((d) => d.prepare(p.id)).catch(() => {}); // tried again when the buyer pays
+      if (p.status === "waiting") void device().then((d) => d.prepare(p)).catch(() => {}); // tried again when the buyer pays
     } catch (e) { setBroken(words(e)); } finally { clearTimeout(timer); }
   }, [setPayment]);
   useEffect(() => { void begin(); }, [begin]);
@@ -55,18 +59,19 @@ export function Shop({ onLoading }: { onLoading(now: Loading): void }) {
   const step = status === "paid" ? 5 : status === "locked" ? (refused >= TRIES ? 4 : 3) : asked ? 2 : alerts > 0 ? 1 : 0;
   const working = busy ?? (stealing ? `Our server is trying to take the money. ${refused} of ${TRIES} refused` : null);
   const send = () => setAlerts((n) => Math.min(MOST_ALERTS, n + 1));
-  const lock = () => run("Locking the money on Stellar", async () => (await device()).approve(payment, "lock"));
+  const lock = (own = false) => run(own ? "Follow the steps in your wallet, then wait for Stellar" : "Locking the money on Stellar", async () => (await device()).approve(payment, "lock", own ? "own" : "practice"));
   const release = () => run("Releasing the money", async () => (await device()).approve(payment, "release"));
   const steal = async () => { setStealing(true); if (!await run("Asking our server to steal the money", () => payStep<void>(id, { do: "steal" }).then(() => undefined))) setStealing(false); };
-  const again = () => { sessionStorage.removeItem(SAVED); location.assign("/shop"); };
+  const again = () => { sessionStorage.removeItem(SAVED); location.reload(); };
 
   const [who, say, actions]: [string, string, ReactNode] =
     step === 0 ? ["You are the customer", "Send the shop a fake payment alert, the way a scammer would.", <Main key="a" onClick={send}>Send a fake alert</Main>]
     : step === 1 && fooled ? ["You are the shop", "The shoes are gone and no money came. The alert was only a message.", <Main key="b" onClick={() => setAsked(true)}>Go back and check the payment</Main>]
     : step === 1 ? ["You are the shop", "The message says this order is paid. What do you do?", <><Main onClick={() => setAsked(true)}>Check the payment</Main><Other onClick={() => setFooled(true)}>Trust it and send the shoes</Other></>]
-    : step === 2 ? ["You are the customer", alerts > 1 ? "More alerts change nothing. Only a real payment does." : "The fake alert did not work. Now pay with test money.", <><Main onClick={() => void lock()}>Pay {naira(payment.amount)}</Main>{alerts < MOST_ALERTS && <Other onClick={send}>Send another fake alert</Other>}</>]
+    : step === 2 && (abroad || tripOf(id)) ? ["You are the customer", "Pay once on another chain. Circle moves the USDC to Stellar, where it locks for the shop.", <Abroad key="x" payment={payment} run={run} back={() => setAbroad(false)} />]
+    : step === 2 ? ["You are the customer", alerts > 1 ? "More alerts change nothing. Only a real payment does." : `The fake alert did not work. Now pay with test ${IN_USDC ? "USDC" : "money"}.`, <><Main onClick={() => void lock()}>Pay {price(payment)}</Main>{IN_USDC && <Other onClick={() => setAbroad(true)}>Pay from another chain</Other>}{canUseOwnWallet(payment) && <Other onClick={() => void lock(true)}>Use my Stellar wallet</Other>}{alerts < MOST_ALERTS && <Other onClick={send}>Send another fake alert</Other>}</>]
     : step === 3 ? ["You are Entrambi", "The money is in a public contract. See if our own server can take it.", <Main key="s" onClick={() => void steal()}>Run the attack</Main>]
-    : step === 4 ? ["You are the customer", "All four attempts were refused. The courier is here and the shoes look right. Release the payment to receive them.", <Main key="r" onClick={() => void release()}>Release {naira(payment.amount)}</Main>]
+    : step === 4 ? ["You are the customer", "All four attempts were refused. The courier is here and the shoes look right. Release the payment to receive them.", <Main key="r" onClick={() => void release()}>Release {price(payment)}</Main>]
     : ["Sale complete", "The shop was paid, and nobody had to trust a message.", <><a className="button main" href="/new">Create a payment link</a><Other onClick={again}>Start again</Other></>];
   const [state, tone] = !asked ? (fooled ? ["Sent, not paid", "bad"] : ["New", ""]) : CHIP[payment.status];
 
@@ -74,23 +79,23 @@ export function Shop({ onLoading }: { onLoading(now: Loading): void }) {
     <div className={`shop${alerts > 0 ? " begun" : ""}${asked || fooled ? " answered" : ""}`}>
       <SiteTop at="/shop" />
       <main className="shop-main">
-        <header className="shop-head"><h1>Demo shop</h1><p>Send a fake payment alert for this order, then see what the shop finds when it checks.</p></header>
+        <header className="shop-head"><h1>Demo shop</h1><p>Send a fake payment alert for this order, then see what the shop finds when it checks.</p><nav className="shop-money" aria-label="Pay with">{[["/shop", "Test naira", !IN_USDC], ["/shop?pay=usdc", "Test USDC", IN_USDC]].map(([to, name, on]) => <a key={String(name)} href={String(to)} aria-current={on ? "true" : undefined}>{name}</a>)}</nav></header>
         <div className="shop-grid">
           <article className="order" aria-label={`Order ${NUMBER}`}>
             <div className="order-head"><h2>Order {NUMBER}</h2><p className={`order-state ${tone}`}>{state}</p></div>
-            <div className="order-item"><Shoe /><p className="order-what">{payment.for}<small>Quantity 1</small></p><p className="order-sum">{naira(payment.amount)}</p></div>
+            <div className="order-item"><Shoe /><p className="order-what">{payment.for}<small>Quantity 1</small></p><p className="order-sum">{price(payment)}</p></div>
             <dl className="order-facts"><div><dt>Customer</dt><dd>Example customer</dd></div><div><dt>Delivery</dt><dd>By courier, Lagos</dd></div><div><dt>Deliver by</dt><dd>{sayDay(payment.deliver_by)}</dd></div></dl>
             <div className="order-pair">
               <section className="message" aria-labelledby="says-message">
                 <h3 id="says-message">Message to the shop</h3>
-                <p className="alert-line" aria-hidden="true"><MessageSquareText />{naira(payment.amount)} received<span className="tag-fake">Fake{alerts > 1 && `, ${alerts} times`}</span></p>
+                <p className="alert-line" aria-hidden="true"><MessageSquareText />{price(payment)} received<span className="tag-fake">Fake{alerts > 1 && `, ${alerts} times`}</span></p>
                 <div className="phone-alerts" aria-live="polite">
                   {alerts === 0 && <p className="no-alerts">No message yet</p>}
                   <AnimatePresence initial={false}>
                     {Array.from({ length: alerts }, (_, i) => (
                       <motion.article key={i} className="alert" initial={{ opacity: 0, y: -16 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: 0.35, ease: EASE }}>
                         <p className="alert-head"><MessageSquareText aria-hidden="true" />Credit alert</p>
-                        <p className="alert-sum">{naira(payment.amount)} received</p>
+                        <p className="alert-sum">{price(payment)} received</p>
                         <p className="tag-fake">Fake, sent by you</p>
                       </motion.article>
                     )).reverse()}

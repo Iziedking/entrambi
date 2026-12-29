@@ -37,7 +37,7 @@ export const say = (visit: string, number: string, deal: Terms) => send<{ found:
 export const bank = (visit: string, account: string, link: boolean) => send<{ name: string; view: View }>("/api/bank", visit, { account, link });
 
 /** The public API, used here exactly as any other website would use it. */
-export const createPayment = (request: { amount: number; for: string; deliver_by?: string }) => send<Payment>("/v1/payments", undefined, request);
+export const createPayment = (request: { amount: number; for: string; deliver_by?: string; currency?: Payment["currency"]; pay_to?: string; bank_account?: string }) => send<Payment>("/v1/payments", undefined, request);
 export const checkPayment = (id: string) => send<Payment>(`/v1/payments/${id}`);
 /** The buyer's own steps. */
 export const payStep = <T>(id: string, body: Record<string, unknown>) => send<T>(`/api/pay/${id}`, undefined, body);
