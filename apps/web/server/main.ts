@@ -25,6 +25,7 @@ const onError = (e: unknown) => {
 mkdirSync(data, { recursive: true });
 console.log("Preparing test accounts on Stellar testnet. The first start can take a minute.");
 const ground = await prepareGround(join(data, "testnet-keys.json"));
+void ground.abroad.stock().catch(onError);
 const answers = new Answers({ ask: live ? bedrock(process.env.AWS_REGION) : null, perDay: Number(process.env.AI_PER_DAY ?? 1000) });
 const { line, why } = phoneLine(process.env);
 const phone = line && { origin: line.origin, answers: new Answers({ ask: bedrock(process.env.AWS_REGION), perDay: Number(process.env.PHONE_AI_PER_DAY ?? 200) }) };

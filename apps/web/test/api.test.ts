@@ -22,7 +22,7 @@ function pay(calls: unknown[][]): Pay {
   const note = (name: string) => async (...a: unknown[]) => { calls.push([name, ...a]); return { ok: true } as never; };
   return {
     view, create: async (...a) => { calls.push(["create", ...a]); if (a[0].amount === 0) throw new Sorry("Bad amount."); return { id: LINK, status: "waiting" } as never; },
-    wallet: note("wallet"), walletReady: note("ready"), ask: note("ask"), approve: note("approve"), refund: note("refund"), steal: note("steal"),
+    wallet: note("wallet"), walletReady: note("ready"), ask: note("ask"), approve: note("approve"), refund: note("refund"), payAbroad: note("abroad"), arrive: note("arrive"), steal: note("steal"),
   };
 }
 
@@ -47,7 +47,7 @@ async function serve(t: TestContext, over: Partial<Options> = {}) {
     }),
   });
   await new Promise<void>((r) => server.listen(0, "127.0.0.1", r));
-  t.after(() => server.close());
+  t.after(() => { server.close(); server.closeAllConnections(); });
   const url = `http://127.0.0.1:${(server.address() as AddressInfo).port}`;
   const post = (path: string, value: unknown, headers: Record<string, string> = {}) =>
     fetch(url + path, { method: "POST", headers: { "content-type": "application/json", ...headers }, body: typeof value === "string" ? value : JSON.stringify(value) });
@@ -276,10 +276,10 @@ test("the buyer's steps need a payment link, a known step and a limited size", a
   for (const bad of [{ do: "take" }, {}, { do: "ask", step: "refund", wallet }, { do: "approve", wallet }]) assert.equal((await post(path, bad)).status, 400, JSON.stringify(bad));
   assert.equal((await post(path, { do: "approve", step: "lock", wallet, entry: "x".repeat(30_000) })).status, 413);
   assert.deepEqual(calls, []);
-  for (const good of [{ do: "wallet", wallet }, { do: "wallet-ready", wallet, tx: "t" }, { do: "ask", step: "lock", wallet: `${wallet}more` }, { do: "approve", step: "release", wallet, entry: "e" }, { do: "refund" }]) assert.equal((await post(path, good)).status, 200);
+  for (const good of [{ do: "wallet", wallet }, { do: "wallet", wallet, empty: true }, { do: "wallet-ready", wallet, tx: "t" }, { do: "pay-abroad", wallet }, { do: "arrive", wallet, chain: "arc", hash: "0x1" }, { do: "ask", step: "lock", wallet: `${wallet}more` }, { do: "approve", step: "release", wallet, entry: "e" }, { do: "refund" }]) assert.equal((await post(path, good)).status, 200);
   assert.equal((await post(path, { do: "steal" })).status, 202);
   const me = "127.0.0.1";
-  assert.deepEqual(calls, [["wallet", LINK, wallet, me], ["ready", LINK, wallet, "t"], ["ask", LINK, "lock", wallet, me], ["approve", LINK, "release", wallet, "e", me], ["refund", LINK, me], ["steal", LINK, me]]);
+  assert.deepEqual(calls, [["wallet", LINK, wallet, me, false], ["wallet", LINK, wallet, me, true], ["ready", LINK, wallet, "t"], ["abroad", LINK, wallet, me], ["arrive", LINK, wallet, "arc", "0x1"], ["ask", LINK, "lock", wallet, me], ["approve", LINK, "release", wallet, "e", me], ["refund", LINK, me], ["steal", LINK, me]]);
   for (const page of ["/shop", "/new", `/pay/${LINK}`]) assert.equal((await fetch(url + page)).status, 200, page);
   assert.equal((await fetch(`${url}/pay/short`)).status, 404);
 });

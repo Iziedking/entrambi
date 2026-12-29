@@ -4,16 +4,19 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import test from "node:test";
 import { Account, Address, Asset, Keypair, Operation, StrKey, TransactionBuilder, xdr, type Transaction } from "@stellar/stellar-sdk";
+import { CHAINS, hookFor, STELLAR_DOMAIN, FORWARDER } from "@entrambi/core/cctp";
 import { callFor, type Ask } from "@entrambi/core/approve";
 import { MARGIN_SECONDS } from "@entrambi/core/status";
 import { NoAnswer, V, type Network } from "@entrambi/core/stellar";
-import { accounts } from "@entrambi/testnet";
+import { accounts, buyUsdc } from "@entrambi/testnet";
 import { FakeChain } from "../../../packages/core/test/fake.ts";
 import type { Ground } from "../server/ground.ts";
 import { HOURLY, Missing, Payments, requestTerms } from "../server/payments.ts";
+import { land } from "../server/travel.ts";
 import { Sorry } from "../server/visit.ts";
 
-const HASH = "ab".repeat(32), TOKEN = StrKey.encodeContract(new Uint8Array(32).fill(2)), SHOES = { amount: 45_000, for: "Running shoes" };
+const contract = (n: number) => StrKey.encodeContract(new Uint8Array(32).fill(n));
+const HASH = "ab".repeat(32), TOKEN = contract(2), USDC_TOKEN = contract(5), USDC = new Asset("USDC", Keypair.random().publicKey()), SHOES = { amount: 45_000, for: "Running shoes" };
 const invocation = (c: { contract: string; fn: string; args: xdr.ScVal[]; inside: typeof c[] }): xdr.SorobanAuthorizedInvocation => new xdr.SorobanAuthorizedInvocation({
   function: xdr.SorobanAuthorizedFunction.sorobanAuthorizedFunctionTypeContractFn(new xdr.InvokeContractArgs({ contractAddress: Address.fromString(c.contract).toScAddress(), functionName: c.fn, args: c.args })),
   subInvocations: c.inside.map(invocation),
@@ -25,27 +28,37 @@ const entryFor = (ask: Ask, wallet = ask.wallet) => new xdr.SorobanAuthorization
 }).toXdr("base64");
 
 function setUp(path?: string) {
-  const payer = Keypair.random(), issuer = Keypair.random(), sent: string[] = [], how = { lost: false, balance: null as bigint | null, slow: null as Promise<void> | null };
-  const chain = Object.assign(new FakeChain(), { passphrase: "Test SDF Network ; September 2015", payout: Keypair.random().publicKey(), payer: () => payer });
-  chain.now = Date.now() / 1000;
-  const move = (fn: string) => { Object.assign(chain.deals.at(-1)!, { state: { lock: 1, release: 2, refund: 3 }[fn] }); return { hash: HASH, ledger: ++chain.ledger, value: null }; };
+  const payer = Keypair.random(), issuer = Keypair.random(), sent: string[] = [], how = { lost: false, balance: null as bigint | null, slow: null as Promise<void> | null, holds: true, result: "SUCCESS", signed: null as { message: `0x${string}`; attestation: `0x${string}` } | null, used: false };
+  const till = Keypair.random(), payout = Keypair.random().publicKey(), chainAt = (contractId: string) => Object.assign(new FakeChain(), { contractId, now: Date.now() / 1000, payout, payer: () => payer });
+  const chain = chainAt(contract(1)), usdcChain = chainAt(contract(6)), chainOf = (id: string) => (id === usdcChain.contractId ? usdcChain : chain), fills = { n: 0 };
+  const move = (chain: FakeChain, fn: string) => { Object.assign(chain.deals.at(-1)!, { state: { lock: 1, release: 2, refund: 3 }[fn] }); return { hash: HASH, ledger: ++chain.ledger, value: null }; };
   const net = {
-    server: { getAccount: async () => { throw new Error("no account"); } },
-    read: async () => { if (how.balance === null) throw new Error("no trustline"); return { value: how.balance }; },
+    passphrase: chain.passphrase, server: { getAccount: async () => { throw new Error("no account"); } },
+    read: async (_: string, fn: string) => { if (fn === "authorized") return { value: how.holds }; if (how.balance === null) throw new Error("no trustline"); return { value: how.balance }; },
     builder: async (source: string) => new TransactionBuilder(new Account(source, "1"), { fee: "100", networkPassphrase: chain.passphrase }).setTimeout(120),
-    submit: async (_: string, make: () => Promise<Transaction>) => { await how.slow; const tx = await make(); sent.push(...tx.operations.map((o) => o.type)); return { hash: HASH, done: { status: "SUCCESS" } }; },
-    approvals: async (contract: string, fn: string, args: xdr.ScVal[]) => [new xdr.SorobanAuthorizationEntry({
+    submit: async (_: string, make: () => Promise<Transaction>) => { await how.slow; const tx = await make(); sent.push(...tx.operations.map((o) => o.type)); return { hash: HASH, done: { status: how.result } }; },
+    approvals: async (contract: string, fn: string, args: xdr.ScVal[], _: string, chain = chainOf(contract), token = chain === usdcChain ? USDC_TOKEN : TOKEN) => [new xdr.SorobanAuthorizationEntry({
       credentials: xdr.SorobanCredentials.sorobanCredentialsAddress(new xdr.SorobanAddressCredentials({ address: Address.fromString(chain.deals.at(-1)!.buyer!).toScAddress(), nonce: 1n, signatureExpirationLedger: 0, signature: xdr.ScVal.scvVoid() })),
-      rootInvocation: invocation({ contract, fn, args, inside: fn === "lock" ? [{ contract: TOKEN, fn: "transfer", args: [V.addr(chain.deals.at(-1)!.buyer!), V.addr(contract), V.i128(chain.deals.at(-1)!.amount)], inside: [] }] : [] }),
+      rootInvocation: invocation({ contract, fn, args, inside: fn === "lock" ? [{ contract: token, fn: "transfer", args: [V.addr(chain.deals.at(-1)!.buyer!), V.addr(contract), V.i128(chain.deals.at(-1)!.amount)], inside: [] }] : [] }),
     })],
-    relay: async (f: xdr.HostFunction) => { sent.push("relay"); const r = move(f.type === "hostFunctionTypeInvokeContract" ? String(f.invokeContract.functionName) : ""); if (how.lost) throw new NoAnswer(HASH); return r; },
-    invoke: async (_: string, fn: string) => { sent.push(fn); return fn === "refund" ? move(fn) : { hash: HASH, ledger: ++chain.ledger, value: null }; },
+    relay: async (f: xdr.HostFunction) => { sent.push("relay"); if (f.type !== "hostFunctionTypeInvokeContract") throw new Error("not a call"); const r = move(chainOf(Address.fromScAddress(f.invokeContract.contractAddress).toString()), String(f.invokeContract.functionName)); if (how.lost) throw new NoAnswer(HASH); return r; },
+    invoke: async (id: string, fn: string) => { sent.push(fn); if (fn === "mint_and_forward") { if (how.used) throw new Error("used"); how.used = true; } return fn === "refund" ? move(chainOf(id), fn) : { hash: HASH, ledger: ++chain.ledger, value: null }; },
   };
-  const ground = { net, chain, line: Keypair.random(), issuer, asset: new Asset("tNGN", issuer.publicKey()), token: TOKEN, wasmHash: HASH } as unknown as Ground;
+  const abroad: [number, string][] = [];
+  const ground = { net, chain, signedBurn: async () => how.signed, abroad: { stock: async () => {}, pay: async (price: number, wallet: string) => { abroad.push([price, wallet]); return { chain: "arc", hash: BURN }; } }, line: Keypair.random(), issuer, asset: new Asset("tNGN", issuer.publicKey()), token: TOKEN, wasmHash: HASH,
+    usdc: { chain: usdcChain, asset: USDC, token: USDC_TOKEN, giver: till, fill: async () => { fills.n += 1; }, gift: (to: string, amount: string) => buyUsdc({ usdc: USDC, to, amount, till: till.publicKey() }) },
+  } as unknown as Ground;
   const payments = new Payments({ ground, onError: () => {}, ...(path ? { path } : {}) });
   const lock = async (id: string, wallet: string) => { const { ask } = await payments.ask(id, "lock", wallet, "a"); return payments.approve(id, "lock", wallet, entryFor(ask), "a"); };
-  return { payments, chain, sent, how, ground, lock };
+  return { payments, abroad, chain, usdcChain, till, fills, sent, how, ground, lock };
 }
+/** A payment on another chain, and what Circle signs for it. The layout is Circle's, checked against real messages. */
+const BURN = `0x${"7".repeat(64)}`;
+const signedFor = (wallet: string, units: bigint, o: { from?: number; to?: number; fee?: bigint; forwarder?: string } = {}) => {
+  const n = (x: bigint | number, bytes: number) => x.toString(16).padStart(bytes * 2, "0"), name = Buffer.from(StrKey.decodeContract(o.forwarder ?? FORWARDER)).toString("hex");
+  const header = [n(1, 4), n(o.from ?? 26, 4), n(o.to ?? STELLAR_DOMAIN, 4), n(9, 32), n(1, 32), n(2, 32), name, n(1000, 4), n(1000, 4)];
+  return { message: `0x${[...header, n(1, 4), n(3, 32), name, n(units, 32), n(4, 32), n(5, 32), n(o.fee ?? 0n, 32), n(0, 32), hookFor(wallet)].join("")}` as const, attestation: "0xabcd" as const };
+};
 const sorry = (words: RegExp) => (e: unknown) => e instanceof Sorry && words.test(e.message);
 
 test("a request must have a sensible price, a name and a date", () => {
@@ -221,6 +234,138 @@ test("our server is seen trying to steal, a limited number of times, and only fr
   await payments.steal(id, "a");
   await new Promise((r) => setTimeout(r, 20));
   await assert.rejects(payments.steal(id, "a"), sorry(/enough times/));
+});
+
+const SHOES_USDC = { amount: 30, for: "Running shoes", currency: "USDC" };
+
+test("a USDC payment uses its own contract, from the lock to the seller's own account", async () => {
+  const { payments, chain, usdcChain, lock, how } = setUp(), seller = Keypair.random().publicKey(), wallet = Keypair.random().publicKey();
+  how.balance = 0n; // the seller can hold USDC
+  const made = await payments.create({ ...SHOES_USDC, pay_to: seller }, "a"), { id } = made;
+  assert.deepEqual([made.currency, made.amount, made.pay_to, made.contract], ["USDC", 30, seller, usdcChain.contractId]);
+  assert.deepEqual([chain.opened, usdcChain.opened, usdcChain.deals[0]!.payout, usdcChain.deals[0]!.amount], [0, 1, seller, 300_000_000n]);
+  const { ask } = await payments.ask(id, "lock", wallet, "a");
+  assert.deepEqual([ask.token, ask.contractId, ask.payout], [USDC_TOKEN, usdcChain.contractId, seller]);
+  assert.equal((await lock(id, wallet)).status, "locked");
+  const release = await payments.ask(id, "release", wallet, "a");
+  assert.equal(release.ask.payout, seller);
+  assert.equal((await payments.approve(id, "release", wallet, entryFor(release.ask), "a")).status, "paid");
+  // Without an account of their own, the seller is our practice one. Naira is as before.
+  assert.equal((await payments.create(SHOES_USDC, "a")).pay_to, usdcChain.payout);
+  const naira = await payments.create(SHOES, "a");
+  assert.deepEqual([naira.currency, naira.contract, naira.pay_to], ["NGN", chain.contractId, chain.payout]);
+});
+
+test("USDC money goes back through its own contract", async () => {
+  const { payments, chain, usdcChain, lock } = setUp(), { id } = await payments.create(SHOES_USDC, "a");
+  await lock(id, Keypair.random().publicKey());
+  const real = Date.now, later = real() + 12 * 86400_000;
+  Date.now = () => later;
+  chain.now = usdcChain.now = later / 1000;
+  try { assert.equal((await payments.refund(id, "a")).status, "returned"); } finally { Date.now = real; }
+});
+
+test("a request for USDC is checked before anything is recorded", async () => {
+  const { payments, usdcChain, how } = setUp(), seller = Keypair.random().publicKey();
+  for (const amount of [0, 1.5, 101]) await assert.rejects(payments.create({ ...SHOES_USDC, amount }, "a"), sorry(/whole number of USDC, from 1 to 100/));
+  await assert.rejects(payments.create({ ...SHOES_USDC, currency: "usd" }, "a"), sorry(/"NGN" or "USDC"/));
+  for (const bad of ["G123", "", 5, null, contract(1)]) await assert.rejects(payments.create({ ...SHOES_USDC, pay_to: bad }, "a"), sorry(/pay_to/), String(bad));
+  await assert.rejects(payments.create({ ...SHOES, pay_to: seller }, "a"), sorry(/pay_to/));
+  await assert.rejects(payments.create({ ...SHOES_USDC, pay_to: USDC.getIssuer() }, "a"), sorry(/destroyed/));
+  how.holds = false;
+  await assert.rejects(payments.create({ ...SHOES_USDC, pay_to: seller }, "a"), sorry(/not allowed to hold/));
+  assert.equal(usdcChain.opened, 0);
+});
+
+test("a buyer's wallet gets real test USDC, bought for the exact price", async () => {
+  const { payments, till, fills, sent, how, usdcChain } = setUp(), key = Keypair.random(), wallet = key.publicKey(), { id } = await payments.create(SHOES_USDC, "a");
+  const { tx } = await payments.wallet(id, wallet, "a"), mine = TransactionBuilder.fromXDR(tx!, usdcChain.passphrase) as Transaction, [trust, buy] = mine.operations;
+  assert.ok(trust?.type === "changeTrust" && buy?.type === "pathPaymentStrictReceive");
+  assert.deepEqual([(trust.line as Asset).getIssuer(), buy.source, buy.destination, buy.destAsset.getIssuer(), Number(buy.destAmount), Number(buy.sendMax)], [USDC.getIssuer(), till.publicKey(), wallet, USDC.getIssuer(), 30, 600]);
+  assert.ok(mine.signatures.some((s) => till.verify(mine.hash(), s.signature.toBytes())));
+  assert.equal(fills.n, 1);
+  mine.sign(key);
+  how.result = "FAILED";
+  await assert.rejects(payments.walletReady(id, wallet, mine.toXDR()), sorry(/test exchange/));
+  // A wallet that already takes USDC is only topped up, and a full one is left alone.
+  how.result = "SUCCESS";
+  how.balance = 0n;
+  assert.deepEqual(await payments.wallet(id, wallet, "a"), { tx: null });
+  assert.deepEqual([sent.at(-1), usdcChain.deals[0]!.buyer], ["pathPaymentStrictReceive", wallet]);
+  how.balance = 300_000_000n;
+  const before = sent.length;
+  await payments.wallet(id, wallet, "a");
+  assert.equal(sent.length, before);
+});
+
+test("one visitor can take only so much test USDC", async () => {
+  const { payments, how } = setUp(), { id } = await payments.create(SHOES_USDC, "a");
+  how.balance = 0n;
+  for (let i = 0; i < HOURLY.usdc; i++) await payments.wallet(id, Keypair.random().publicKey(), "a");
+  await assert.rejects(payments.wallet(id, Keypair.random().publicKey(), "a"), sorry(/wait an hour/));
+});
+
+test("a USDC link still knows its money and its seller after a restart", async () => {
+  const path = join(mkdtempSync(join(tmpdir(), "entrambi-usdc-")), "payments.json"), { payments, ground, usdcChain, how } = setUp(path), seller = Keypair.random().publicKey();
+  how.balance = 0n;
+  const { id } = await payments.create({ ...SHOES_USDC, pay_to: seller }, "a"), seen = await new Payments({ ground, onError: () => {}, path }).view(id);
+  assert.deepEqual([seen.currency, seen.pay_to, seen.contract, seen.status], ["USDC", seller, usdcChain.contractId, "waiting"]);
+});
+
+test("a payment from another chain arrives, then locks", async () => {
+  const { payments, abroad, how, sent, lock, usdcChain } = setUp(), { id } = await payments.create(SHOES_USDC, "a"), wallet = Keypair.random().publicKey();
+  const { tx } = await payments.wallet(id, wallet, "a", true), mine = TransactionBuilder.fromXDR(tx!, usdcChain.passphrase) as Transaction;
+  assert.deepEqual([mine.operations.map((o) => o.type), mine.signatures.length], [["changeTrust"], 0]); // no gift
+  how.balance = 0n;
+  const before = sent.length;
+  assert.deepEqual(await payments.wallet(id, wallet, "a", true), { tx: null });
+  assert.equal(sent.length, before);
+  assert.deepEqual(await payments.payAbroad(id, wallet, "a"), { chain: "arc", hash: BURN });
+  assert.deepEqual(abroad, [[30, wallet]]);
+  assert.deepEqual(await payments.arrive(id, wallet, "arc", BURN), { arrived: false });
+  how.signed = signedFor(wallet, 30_000_000n);
+  assert.deepEqual(await payments.arrive(id, wallet, "arc", BURN), { arrived: true });
+  assert.equal(sent.at(-1), "mint_and_forward");
+  assert.deepEqual((await payments.view(id)).transactions.map((t) => [t.what, t.link]), [["The buyer pays on Arc", `${CHAINS.arc.explorer}/tx/${BURN}`], ["The USDC arrives on Stellar from Arc", `https://stellar.expert/explorer/testnet/tx/${HASH}`]]);
+  // The page may ask twice, and anyone may have carried the message first.
+  how.balance = 300_000_000n;
+  assert.deepEqual(await payments.arrive(id, wallet, "arc", BURN), { arrived: true });
+  assert.equal((await payments.view(id)).transactions.length, 2);
+  assert.equal((await lock(id, wallet)).status, "locked");
+});
+
+test("a payment from another chain is refused unless it is the one for this wallet", async () => {
+  const { payments, how, sent } = setUp(), wallet = Keypair.random().publicKey(), { id } = await payments.create(SHOES_USDC, "a"), naira = await payments.create(SHOES, "a");
+  for (const [w, chain, hash] of [["G1", "arc", BURN], [wallet, "solana", BURN], [wallet, "toString", BURN], [wallet, "arc", "0x12"], [wallet, "arc", `${BURN}/../x`]] as const) await assert.rejects(payments.arrive(id, w, chain, hash), sorry(/not a payment we can follow/));
+  await assert.rejects(payments.arrive(naira.id, wallet, "arc", BURN), sorry(/Only a USDC payment/));
+  await assert.rejects(payments.payAbroad(naira.id, wallet, "a"), sorry(/Only a USDC payment/));
+  await assert.rejects(payments.payAbroad(id, "G1", "a"), sorry(/not a Stellar address/));
+  for (const bad of [signedFor(Keypair.random().publicKey(), 30_000_000n), signedFor(wallet, 30_000_000n, { from: 6 }), signedFor(wallet, 30_000_000n, { to: 0 }), signedFor(wallet, 30_000_000n, { forwarder: contract(9) })]) {
+    how.signed = bad;
+    await assert.rejects(payments.arrive(id, wallet, "arc", BURN), sorry(/for another wallet/));
+  }
+  assert.ok(!sent.includes("mint_and_forward"));
+  how.signed = signedFor(wallet, 30_000_000n, { fee: 1n });
+  await assert.rejects(payments.arrive(id, wallet, "arc", BURN), sorry(/Less than the price/));
+  // A message that failed for another reason is not called a success.
+  const { ground } = setUp(), net = { ...ground.net, invoke: async () => { throw new Error("down"); }, read: async () => ({ value: 5n }) } as unknown as Network;
+  await assert.rejects(land({ net, payer: Keypair.random(), token: USDC_TOKEN, chain: "arc", hash: BURN, wallet, signed: async () => signedFor(wallet, 30_000_000n) }), /down/);
+  for (let i = 0; i < HOURLY.abroad; i++) await payments.payAbroad(id, wallet, "b");
+  await assert.rejects(payments.payAbroad(id, wallet, "b"), sorry(/wait an hour/));
+});
+
+test("a seller can be paid into a practice bank account", async () => {
+  const path = join(mkdtempSync(join(tmpdir(), "entrambi-bank-")), "payments.json"), { payments, ground, usdcChain, how } = setUp(path);
+  how.balance = 0n;
+  const made = await payments.create({ ...SHOES, bank_account: "0000000102" }, "a");
+  assert.deepEqual(made.bank, { name: "Funke Ibrahim", ending: "102" });
+  assert.deepEqual((await new Payments({ ground, onError: () => {}, path }).view(made.id)).bank, made.bank);
+  assert.deepEqual((await payments.create({ ...SHOES_USDC, bank_account: "0000000103" }, "a")).bank, { name: "Musa Eze", ending: "103" });
+  const seller = Keypair.random().publicKey();
+  assert.equal((await payments.create({ ...SHOES_USDC, pay_to: seller }, "a")).bank, null);
+  for (const bad of ["0123456789", "101", 101, ""]) await assert.rejects(payments.create({ ...SHOES, bank_account: bad }, "a"), sorry(/practice account/), String(bad));
+  await assert.rejects(payments.create({ ...SHOES_USDC, pay_to: seller, bank_account: "0000000101" }, "a"), sorry(/not both/));
+  assert.equal(usdcChain.opened, 2);
 });
 
 test("a slow faucet is asked again for a new test account", async () => {

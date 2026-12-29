@@ -14,7 +14,7 @@ export interface Target {
   record(what: string, hash: string, why: string): void;
 }
 
-export async function steal({ chain, net, line, wasmHash }: Ground, t: Target): Promise<void> {
+export async function steal({ chain, net, line, wasmHash }: Pick<Ground, "chain" | "net" | "line" | "wasmHash">, t: Target): Promise<void> {
   const us = line.publicKey(), reasons: Record<string, string> = {
     "auth error": `Only the ${t.buyer} can approve this`,
     "contract error 4": "The money is already locked, so this cannot change",

@@ -28,7 +28,7 @@ export interface Demo {
   approve: Visit["approve"];
   view(): View;
 }
-export type Pay = Pick<Payments, "create" | "view" | "wallet" | "walletReady" | "ask" | "approve" | "refund" | "steal">;
+export type Pay = Pick<Payments, "create" | "view" | "wallet" | "walletReady" | "payAbroad" | "arrive" | "ask" | "approve" | "refund" | "steal">;
 export interface Options {
   start(): Demo;
   /** Payment requests, shared by everyone who has the link. */
@@ -145,9 +145,11 @@ export function api(o: Options): Server {
   const pay = async (req: IncomingMessage, id: string): Promise<[number, unknown]> => {
     const b = await body(req, MAX_SIGNED), text = (v: unknown) => words(v, MAX_SIGNED) ?? "", wallet = words(b.wallet, 56) ?? "", visitor = who(req);
     const step = () => oneOf<Step>(b.step, ["lock", "release"], "step");
-    switch (oneOf(b.do, ["wallet", "wallet-ready", "ask", "approve", "refund", "steal"], "step")) {
-      case "wallet": return [200, await o.payments.wallet(id, wallet, visitor)];
+    switch (oneOf(b.do, ["wallet", "wallet-ready", "pay-abroad", "arrive", "ask", "approve", "refund", "steal"], "step")) {
+      case "wallet": return [200, await o.payments.wallet(id, wallet, visitor, b.empty === true)];
       case "wallet-ready": return [200, await o.payments.walletReady(id, wallet, text(b.tx))];
+      case "pay-abroad": return [200, await o.payments.payAbroad(id, wallet, visitor)];
+      case "arrive": return [200, await o.payments.arrive(id, wallet, words(b.chain, 20) ?? "", words(b.hash, 66) ?? "")];
       case "ask": return [200, await o.payments.ask(id, step(), wallet, visitor)];
       case "approve": return [200, await o.payments.approve(id, step(), wallet, text(b.entry), visitor)];
       case "refund": return [200, await o.payments.refund(id, visitor)];
