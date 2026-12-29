@@ -145,6 +145,15 @@ test("a new wallet is signed on the buyer's device, and nothing else is accepted
   assert.equal(sent.at(-1), "transfer");
 });
 
+test("a page that asks twice for the same new wallet still gets it", async () => {
+  const { payments, ground, how } = setUp(), { id } = await payments.create(SHOES, "a"), wallet = Keypair.random().publicKey();
+  const looks = (...found: boolean[]) => { (ground.net.server as unknown as { getAccount: () => Promise<unknown> }).getAccount = async () => { if (!found.shift()) throw new Error("no account"); return {}; }; };
+  how.result = "FAILED"; looks(false, true); // the other request made it in between
+  assert.ok((await payments.wallet(id, wallet, "a")).tx);
+  looks(false, false);
+  await assert.rejects(payments.wallet(id, wallet, "a"), /could not make/);
+});
+
 test("a lost answer is not shown as done, and the next look finds the truth", async () => {
   const { payments, how } = setUp(), wallet = Keypair.random().publicKey(), { id } = await payments.create(SHOES, "a"), { ask } = await payments.ask(id, "lock", wallet, "a");
   how.lost = true;

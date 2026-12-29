@@ -216,10 +216,11 @@ export class Payments {
       await Promise.all([filled, this.#name(deal, address)]);
       return { tx: null };
     }
-    const exists = await net.server.getAccount(address).then(() => true, () => false);
-    if (!exists) {
+    const exists = () => net.server.getAccount(address).then(() => true, () => false);
+    if (!(await exists())) {
       const made = await classic(net, payer, [Operation.createAccount({ destination: address, startingBalance: "2" })]);
-      if (!made.ok) throw new Error("could not make a practice wallet");
+      // A page that was reloaded asks twice, and Stellar makes an account only once.
+      if (!made.ok && !(await exists())) throw new Error("could not make a practice wallet");
     }
     const setup = (await net.builder(address, "100000")).addOperation(Operation.changeTrust({ asset }));
     const tx = (empty ? setup : setup.addOperation(gift(address, String(start / NAIRA)))).build();
